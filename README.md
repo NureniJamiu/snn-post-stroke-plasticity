@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`), quantitative metrics (`src/metrics.py`) and bounded STDP with a post-lesion recovery protocol (`src/plasticity.py`) are implemented and tested. Plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
+> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`), quantitative metrics (`src/metrics.py`), bounded STDP with a post-lesion recovery protocol (`src/plasticity.py`) and headless figure generation (`src/plotting.py`) are implemented and tested. The notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
 
 ---
 
@@ -49,7 +49,7 @@ This model strips that idea down to its essentials so the question can be studie
 │   ├── lesion.py                # Deterministic neuron/synapse lesion logic (implemented)
 │   ├── plasticity.py            # Bounded STDP and post-lesion recovery (implemented)
 │   ├── metrics.py               # Firing rate, pattern overlap, weight drift (implemented)
-│   └── plotting.py              # Figure generation (stub)
+│   └── plotting.py              # Headless figure generation (implemented)
 ├── notebooks/
 │   └── 01_experiments.ipynb     # End-to-end experiments and figures (skeleton)
 ├── tests/
@@ -58,6 +58,7 @@ This model strips that idea down to its essentials so the question can be studie
 │   ├── test_lesion.py           # selection determinism/edges, neuron and synapse lesion effects
 │   ├── test_metrics.py          # firing rate, overlap, weight drift and summary metrics
 │   ├── test_network.py          # builder, encoding/probing determinism, selective recall, runtime smoke
+│   ├── test_plotting.py         # headless PNG output, default paths and input validation
 │   └── test_plasticity.py       # STDP bounds/off-equality, recovery per-epoch records and determinism
 └── figures/                     # Generated PNGs embedded below (populated by the notebook)
 ```
