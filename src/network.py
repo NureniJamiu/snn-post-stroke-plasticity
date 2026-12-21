@@ -18,12 +18,34 @@ from brian2 import (
     mV,
 )
 
-from src.config import ExperimentConfig, derive_seed
+from src.config import ExperimentConfig, STDPConfig, derive_seed
 
 #: LIF membrane equation with current-based delta input (see build_network).
 _NEURON_EQS = """
 dv/dt = (v_rest - v) / tau_mem : volt (unless refractory)
 silenced : boolean
+"""
+
+#: Excitatory -> excitatory synapse model with gated pair-based STDP.
+#: ``stdp_gain`` is a shared 0/1 switch set by :func:`src.plasticity.configure_stdp`;
+#: ``stdp_mask`` keeps non-plastic synapses (including lesioned ones) fixed.
+_STDP_SYNAPSE_MODEL = """
+w : volt
+dapre/dt = -apre / tau_pre : 1 (event-driven)
+dapost/dt = -apost / tau_post : 1 (event-driven)
+stdp_gain : 1 (shared)
+stdp_mask : 1
+"""
+
+_STDP_ON_PRE = """
+v_post += w
+w = w + stdp_gain * stdp_mask * (clip(w - a_minus * apost, w_min, w_max) - w)
+apre += stdp_gain
+"""
+
+_STDP_ON_POST = """
+w = w + stdp_gain * stdp_mask * (clip(w + a_plus * apre, w_min, w_max) - w)
+apost += stdp_gain
 """
 
 
@@ -44,6 +66,9 @@ class NetworkBundle:
     synapses_ee, synapses_ei, synapses_ie, synapses_ii:
         Recurrent synapse populations. ``w`` is the postsynaptic voltage jump
         per presynaptic spike, initialised from the configured weight.
+        ``synapses_ee`` additionally exposes ``stdp_gain`` (shared 0/1 switch,
+        initially 0) and per-synapse ``stdp_mask`` (1 for plastic synapses, 0
+        for removed/lesioned ones) consumed by :mod:`src.plasticity`.
     background:
         Poisson group of size ``n_excitatory + n_inhibitory`` driving every
         neuron at ``config.network.background_rate_hz``.
@@ -136,6 +161,7 @@ def _recurrent_synapses(
     weight_mV: float,
     clock: Clock,
     no_self: bool,
+    stdp: STDPConfig | None = None,
 ) -> Synapses:
     """Create one recurrent synapse population with uniform initial weights."""
     pre_idx, post_idx = _connectivity(
@@ -145,16 +171,39 @@ def _recurrent_synapses(
         seed=seed,
         no_self=no_self,
     )
-    synapses = Synapses(
-        source,
-        target,
-        model="w : volt",
-        on_pre="v_post += w",
-        clock=clock,
-        name=name,
-    )
+    if stdp is None:
+        synapses = Synapses(
+            source,
+            target,
+            model="w : volt",
+            on_pre="v_post += w",
+            clock=clock,
+            name=name,
+        )
+    else:
+        namespace = {
+            "tau_pre": stdp.tau_pre_ms * ms,
+            "tau_post": stdp.tau_post_ms * ms,
+            "a_plus": stdp.a_plus_mV * mV,
+            "a_minus": stdp.a_minus_mV * mV,
+            "w_min": stdp.w_min_mV * mV,
+            "w_max": stdp.w_max_mV * mV,
+        }
+        synapses = Synapses(
+            source,
+            target,
+            model=_STDP_SYNAPSE_MODEL,
+            on_pre=_STDP_ON_PRE,
+            on_post=_STDP_ON_POST,
+            namespace=namespace,
+            clock=clock,
+            name=name,
+        )
     synapses.connect(i=pre_idx, j=post_idx)
     synapses.w = weight_mV * mV
+    if stdp is not None:
+        synapses.stdp_gain = 0.0
+        synapses.stdp_mask = 1.0
     return synapses
 
 
@@ -235,6 +284,7 @@ def build_network(config: ExperimentConfig) -> NetworkBundle:
         weight_mV=net_cfg.w_exc_mV,
         clock=clock,
         no_self=True,
+        stdp=config.stdp,
     )
     synapses_ei = _recurrent_synapses(
         name="synapses_ei",
