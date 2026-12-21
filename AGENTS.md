@@ -7,7 +7,7 @@ Guidance for AI coding agents and human contributors working in this repository.
 `post-stroke-plasticity-sim` is a lightweight, reproducible **Brian 2** spiking neural network (SNN) simulation. It explores how focal lesions (a deliberately simplified proxy for stroke) degrade associative pattern recall in a recurrent leaky integrate-and-fire (LIF) network, and whether spike-timing-dependent plasticity (STDP) supports recovery over time.
 
 - **Scope and requirements:** `docs/PRD.md` is the author's verbatim PRD and the source of truth. It is **local-only and git-ignored**: never commit, push, or link to it, and never mention it in `README.md` or other public-facing files. Do not edit it silently. If the implementation has to deviate from it, document the change in `README.md`.
-- **Current status:** implementation in progress. `src/config.py`, `src/network.py` (builder, pattern encoding and recall probing), `src/lesion.py`, `src/metrics.py`, `src/plasticity.py` (bounded STDP and recovery protocol) and `src/plotting.py` (headless PNG figure generation) are implemented. `notebooks/01_experiments.ipynb` is a runnable skeleton with `TODO` sections. No scientific results exist yet.
+- **Current status:** implementation in progress. `src/config.py`, `src/network.py` (builder, pattern encoding and recall probing), `src/lesion.py`, `src/metrics.py`, `src/plasticity.py` (bounded STDP and recovery protocol) and `src/plotting.py` (headless PNG figure generation) are implemented. `notebooks/01_experiments.ipynb` implements the single-seed pipeline in sections 1–4 (build/encode/probe, acute lesion sweep, recovery with per-epoch records and a summary table); sections 5–7 (multi-seed aggregation, figures, README findings) remain `TODO`. Baseline defaults are calibrated on seed 0; multi-seed results do not exist yet.
 - **Hard boundary:** this is a computational neuroscience learning project. It is **not** a clinical model of stroke, a diagnostic tool, or a biophysically realistic cortex. Never imply clinical validity in code, figures, commit messages or docs.
 
 ## 2. Commands
@@ -53,10 +53,11 @@ Do not add dependencies without pinning them in `requirements.txt` (runtime) or 
 │   ├── metrics.py           # implemented: firing rate, pattern overlap, weight drift, mean±std
 │   └── plotting.py          # implemented: headless raster, recovery and weight figures (addition to the original module list)
 ├── notebooks/
-│   └── 01_experiments.ipynb # skeleton: setup cell works, experiment sections are TODO
+│   └── 01_experiments.ipynb # single-seed pipeline (sections 1-4); multi-seed/figures TODO
 ├── tests/
 │   ├── test_config.py       # config, condition grid and seed-derivation tests
 │   ├── test_environment.py  # dependency import smoke tests
+│   ├── test_experiment_pipeline.py # fast end-to-end build/encode/probe/lesion/recovery smoke (numpy runtime)
 │   ├── test_lesion.py       # lesion selection, edge fractions and neuron/synapse effect tests
 │   ├── test_metrics.py      # firing rate, overlap, weight drift and summary metric tests
 │   ├── test_network.py      # builder, encoding/probing determinism, selective recall and runtime smoke tests
