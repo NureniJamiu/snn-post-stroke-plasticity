@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`), quantitative metrics (`src/metrics.py`), bounded STDP with a post-lesion recovery protocol (`src/plasticity.py`) and headless figure generation (`src/plotting.py`) are implemented and tested. The notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
+> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`), quantitative metrics (`src/metrics.py`), bounded STDP with a post-lesion recovery protocol (`src/plasticity.py`) and headless figure generation (`src/plotting.py`) are implemented and tested. `notebooks/01_experiments.ipynb` now runs the single-seed pipeline (sections 2–4) and prints a single-seed summary table. Multi-seed aggregation, figures and README findings remain pending; no multi-seed results are claimed yet.
 
 ---
 
@@ -45,16 +45,17 @@ This model strips that idea down to its essentials so the question can be studie
 ├── Makefile                     # setup / test / lint / notebook shortcuts
 ├── src/
 │   ├── config.py                # Central hyperparameters, experiment grid, seed derivation
-│   ├── network.py               # LIF network builder, pattern encoding and recall probing (implemented)
+│   ├── network.py               # LIF network builder, pattern encoding, recall probing and scoring (implemented)
 │   ├── lesion.py                # Deterministic neuron/synapse lesion logic (implemented)
 │   ├── plasticity.py            # Bounded STDP and post-lesion recovery (implemented)
 │   ├── metrics.py               # Firing rate, pattern overlap, weight drift (implemented)
 │   └── plotting.py              # Headless figure generation (implemented)
 ├── notebooks/
-│   └── 01_experiments.ipynb     # End-to-end experiments and figures (skeleton)
+│   └── 01_experiments.ipynb     # Single-seed pipeline (sections 1–4); multi-seed/figures TODO
 ├── tests/
 │   ├── test_config.py
 │   ├── test_environment.py
+│   ├── test_experiment_pipeline.py # fast end-to-end build/encode/probe/lesion/recovery smoke
 │   ├── test_lesion.py           # selection determinism/edges, neuron and synapse lesion effects
 │   ├── test_metrics.py          # firing rate, overlap, weight drift and summary metrics
 │   ├── test_network.py          # builder, encoding/probing determinism, selective recall, runtime smoke
@@ -85,7 +86,7 @@ make notebook       # execute notebooks/01_experiments.ipynb headlessly and save
 make check          # ruff lint + format check + pytest
 ```
 
-Run `jupyter lab notebooks/01_experiments.ipynb` and execute all cells to reproduce the experiments and regenerate the figures in `figures/`.
+Run `jupyter lab notebooks/01_experiments.ipynb` and execute all cells to reproduce the single-seed experiment; once the multi-seed and figure sections are implemented it will also regenerate the figures in `figures/`.
 
 **Verified environment:** the scaffold was installed, linted, tested (`make check`) and the notebook executed (`make notebook`) on Python 3.15.2 / macOS with brian2 2.11.0, numpy 2.5.5, scipy 1.18.1, matplotlib 3.11.2. Pins for Python 3.10–3.13 are resolved via the markers in `requirements.txt` but have not yet been run end-to-end on those interpreters. The first Brian 2 run compiles generated Cython code (roughly a minute on a laptop); later runs reuse the cache.
 
@@ -125,7 +126,7 @@ The notebook generates three figures into `figures/` (placeholders below will be
 
 ## Key observations
 
-**Pending implementation.** Findings will be written here only after `notebooks/01_experiments.ipynb` runs end-to-end, and will report observed effects (including null or unexpected ones) as mean ± std across seeds. No results are claimed yet.
+**Pending multi-seed findings.** The notebook now contains executed single-seed summary tables (seed 0 only). Verified findings will be written here only after the multi-seed grid runs, and will report observed effects (including null or unexpected ones) as mean ± std across seeds. No multi-seed results are claimed yet.
 
 ## Model limitations
 

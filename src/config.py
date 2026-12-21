@@ -14,9 +14,13 @@ Conventions
 * All randomness in the project must be derived from :data:`SEEDS` through
   :func:`derive_seed` so that every condition and phase is reproducible.
 
-The numeric defaults are *initial values* to validate while building the
-baseline network. Tune them there, not in notebooks, and record any deviation
-from the project specification in the README.
+Calibration
+-----------
+The numeric defaults were validated on seed 0 with the default protocol: the
+unstimulated network is spontaneously active without saturating, cueing a
+stored assembly evokes a selective response, and STDP-on recovery keeps E->E
+weights inside their hard bounds. Tune parameters here, not in notebooks, and
+record any deviation from the project specification in the README.
 """
 
 from __future__ import annotations
@@ -167,6 +171,9 @@ class STDPConfig:
     tau_pre_ms: float = 20.0
     tau_post_ms: float = 20.0
     #: Potentiation per pre-before-post pair and depression per post-before-pre pair.
+    #: With the default network and recovery protocol, weights stay well inside
+    #: ``[w_min_mV, w_max_mV]``; because ``a_minus_mV > a_plus_mV`` the net drift
+    #: over recovery is slight depression rather than potentiation.
     a_plus_mV: float = 0.01
     a_minus_mV: float = 0.012
     #: Hard bounds on plastic weights.
