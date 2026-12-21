@@ -7,7 +7,7 @@ Guidance for AI coding agents and human contributors working in this repository.
 `post-stroke-plasticity-sim` is a lightweight, reproducible **Brian 2** spiking neural network (SNN) simulation. It explores how focal lesions (a deliberately simplified proxy for stroke) degrade associative pattern recall in a recurrent leaky integrate-and-fire (LIF) network, and whether spike-timing-dependent plasticity (STDP) supports recovery over time.
 
 - **Scope and requirements:** `docs/PRD.md` is the author's verbatim PRD and the source of truth. It is **local-only and git-ignored**: never commit, push, or link to it, and never mention it in `README.md` or other public-facing files. Do not edit it silently. If the implementation has to deviate from it, document the change in `README.md`.
-- **Current status:** implementation in progress. `src/config.py`, `src/network.py` (builder, pattern encoding and recall probing) and `src/metrics.py` are implemented. `src/lesion.py`, `src/plasticity.py` and `src/plotting.py` are interface stubs that raise `NotImplementedError`; `notebooks/01_experiments.ipynb` is a runnable skeleton with `TODO` sections. No scientific results exist yet.
+- **Current status:** implementation in progress. `src/config.py`, `src/network.py` (builder, pattern encoding and recall probing), `src/lesion.py` and `src/metrics.py` are implemented. `src/plasticity.py` and `src/plotting.py` are interface stubs that raise `NotImplementedError`; `notebooks/01_experiments.ipynb` is a runnable skeleton with `TODO` sections. No scientific results exist yet.
 - **Hard boundary:** this is a computational neuroscience learning project. It is **not** a clinical model of stroke, a diagnostic tool, or a biophysically realistic cortex. Never imply clinical validity in code, figures, commit messages or docs.
 
 ## 2. Commands
@@ -48,7 +48,7 @@ Do not add dependencies without pinning them in `requirements.txt` (runtime) or 
 ├── src/
 │   ├── config.py            # IMPLEMENTED: dataclasses, experiment grid, deterministic seeds
 │   ├── network.py           # implemented: build LIF network, encode patterns, probe recall
-│   ├── lesion.py            # stub: deterministic neuron/synapse lesion selection + application
+│   ├── lesion.py            # implemented: deterministic neuron/synapse lesion selection + application
 │   ├── plasticity.py        # stub: bounded STDP on E->E synapses, recovery phase
 │   ├── metrics.py           # implemented: firing rate, pattern overlap, weight drift, mean±std
 │   └── plotting.py          # stub: the three README figures (addition to the original module list)
@@ -57,6 +57,7 @@ Do not add dependencies without pinning them in `requirements.txt` (runtime) or 
 ├── tests/
 │   ├── test_config.py       # config, condition grid and seed-derivation tests
 │   ├── test_environment.py  # dependency import smoke tests
+│   ├── test_lesion.py       # lesion selection, edge fractions and neuron/synapse effect tests
 │   ├── test_metrics.py      # firing rate, overlap, weight drift and summary metric tests
 │   └── test_network.py      # builder, encoding/probing determinism, selective recall and runtime smoke tests
 └── figures/                 # committed PNGs (raster_comparison, recovery_curves, weight_heatmap)
