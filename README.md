@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`) and quantitative metrics (`src/metrics.py`) are implemented and tested. Lesion, plasticity, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
+> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`) and quantitative metrics (`src/metrics.py`) are implemented and tested. Plasticity, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
 
 ---
 
@@ -46,7 +46,7 @@ This model strips that idea down to its essentials so the question can be studie
 ├── src/
 │   ├── config.py                # Central hyperparameters, experiment grid, seed derivation
 │   ├── network.py               # LIF network builder, pattern encoding and recall probing (implemented)
-│   ├── lesion.py                # Deterministic neuron/synapse lesion logic (stub)
+│   ├── lesion.py                # Deterministic neuron/synapse lesion logic (implemented)
 │   ├── plasticity.py            # Bounded STDP and post-lesion recovery (stub)
 │   ├── metrics.py               # Firing rate, pattern overlap, weight drift (implemented)
 │   └── plotting.py              # Figure generation (stub)
@@ -55,6 +55,7 @@ This model strips that idea down to its essentials so the question can be studie
 ├── tests/
 │   ├── test_config.py
 │   ├── test_environment.py
+│   ├── test_lesion.py           # selection determinism/edges, neuron and synapse lesion effects
 │   ├── test_metrics.py          # firing rate, overlap, weight drift and summary metrics
 │   └── test_network.py          # builder, encoding/probing determinism, selective recall, runtime smoke
 └── figures/                     # Generated PNGs embedded below (populated by the notebook)
@@ -102,7 +103,7 @@ An optional progressive-degradation run (stacked lesions) is planned as a quick 
 
 - **Mean population firing rate (Hz):** baseline, immediately post-lesion, and post-recovery.
 - **Pattern-recall overlap:** cosine similarity between the evoked firing-rate response and the baseline target assembly, averaged over stored patterns.
-- **Synaptic weight drift:** change in the excitatory → excitatory weight matrix over recovery.
+- **Synaptic weight drift:** change in the excitatory → excitatory weight matrix over recovery (dense snapshots via `excitatory_weight_matrix` before/after the lesion and after recovery; see `src/lesion.py`).
 
 Exact operational definitions are fixed in [`AGENTS.md`](AGENTS.md) and documented in `src/metrics.py`.
 
