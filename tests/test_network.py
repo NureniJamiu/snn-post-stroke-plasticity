@@ -10,7 +10,16 @@ import pytest
 from brian2 import Hz, ms, mV
 
 from src.config import ExperimentConfig, NetworkConfig, ProtocolConfig, derive_seed
-from src.network import NetworkBundle, build_network
+from src.metrics import pattern_overlap_score
+from src.network import (
+    EncodingSnapshot,
+    NetworkBundle,
+    ProbeResult,
+    build_network,
+    encode_patterns,
+    excitatory_weight_matrix,
+    probe_patterns,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -40,6 +49,32 @@ def _small_config(seed: int = 0, **network_overrides: object) -> ExperimentConfi
         seed=seed,
         network=NetworkConfig(**network_kwargs),  # type: ignore[arg-type]
         protocol=ProtocolConfig(dt_ms=0.1),
+    )
+
+
+def _pattern_config(seed: int = 0) -> ExperimentConfig:
+    """Small, short-duration config for encoding and probing tests."""
+    return ExperimentConfig(
+        seed=seed,
+        network=NetworkConfig(
+            n_excitatory=80,
+            n_inhibitory=20,
+            n_patterns=3,
+            assembly_size=10,
+            p_exc_exc=0.20,
+            p_exc_inh=0.20,
+            p_inh_exc=0.20,
+            p_inh_inh=0.20,
+        ),
+        protocol=ProtocolConfig(
+            dt_ms=0.5,
+            encoding_duration_ms=200.0,
+            cue_duration_ms=50.0,
+            cue_period_ms=100.0,
+            probe_window_ms=150.0,
+            probe_settle_ms=50.0,
+            recovery_epoch_ms=250.0,
+        ),
     )
 
 
@@ -255,6 +290,123 @@ def test_unstimulated_default_network_is_spontaneously_active() -> None:
     assert 0.5 < e_rate < 50.0
     assert 0.5 < i_rate < 50.0
     assert active_fraction > 0.5
+
+
+def test_encode_and_probe_return_expected_shapes_and_timing() -> None:
+    config = _pattern_config(seed=0)
+    bundle = build_network(config)
+    snapshot = encode_patterns(bundle, config)
+    probe = snapshot.baseline_probe
+
+    n_e = config.network.n_excitatory
+    n_patterns = config.network.n_patterns
+    assert isinstance(snapshot, EncodingSnapshot)
+    assert isinstance(probe, ProbeResult)
+    assert snapshot.weights_ee_mV.shape == (n_e, n_e)
+    np.testing.assert_array_equal(snapshot.weights_ee_mV, excitatory_weight_matrix(bundle))
+    assert probe.evoked_rates_hz.shape == (n_patterns, n_e)
+    assert probe.mean_firing_rates_hz.shape == (n_patterns,)
+    assert np.all(np.isfinite(probe.evoked_rates_hz))
+    assert np.all(probe.evoked_rates_hz >= 0.0)
+    assert len(probe.spike_times_ms) == n_patterns
+    assert len(probe.spike_indices) == n_patterns
+    assert probe.probe_window_ms == pytest.approx(config.protocol.probe_window_ms)
+    np.testing.assert_array_equal(probe.pattern_assemblies, bundle.pattern_assemblies)
+
+    for pattern_index in range(n_patterns):
+        times = probe.spike_times_ms[pattern_index]
+        indices = probe.spike_indices[pattern_index]
+        assert times.shape == indices.shape
+        assert np.all((indices >= 0) & (indices < n_e))
+        counts = np.bincount(indices, minlength=n_e)
+        expected_rates = counts / (config.protocol.probe_window_ms / 1000.0)
+        np.testing.assert_allclose(probe.evoked_rates_hz[pattern_index], expected_rates)
+        assert probe.mean_firing_rates_hz[pattern_index] == pytest.approx(np.mean(expected_rates))
+        probe_start_ms = config.protocol.encoding_duration_ms + pattern_index * (
+            config.protocol.probe_window_ms + config.protocol.probe_settle_ms
+        )
+        if len(times) > 0:
+            assert times.min() >= probe_start_ms - 1e-9
+            assert times.max() < probe_start_ms + config.protocol.probe_window_ms + 1e-9
+
+    expected_total_ms = config.protocol.encoding_duration_ms + n_patterns * (
+        config.protocol.probe_window_ms + config.protocol.probe_settle_ms
+    )
+    assert bundle.network.t / ms == pytest.approx(expected_total_ms)
+    assert np.all(np.asarray(bundle.cue.rates / Hz) == 0.0)
+
+
+def test_encode_and_probe_are_deterministic() -> None:
+    config = _pattern_config(seed=3)
+    first = build_network(config)
+    first_snapshot = encode_patterns(first, config)
+
+    second = build_network(config)
+    second_snapshot = encode_patterns(second, config)
+
+    np.testing.assert_array_equal(first_snapshot.weights_ee_mV, second_snapshot.weights_ee_mV)
+    np.testing.assert_array_equal(
+        first_snapshot.baseline_probe.evoked_rates_hz,
+        second_snapshot.baseline_probe.evoked_rates_hz,
+    )
+    for first_times, second_times in zip(
+        first_snapshot.baseline_probe.spike_times_ms,
+        second_snapshot.baseline_probe.spike_times_ms,
+        strict=True,
+    ):
+        np.testing.assert_array_equal(first_times, second_times)
+    for first_indices, second_indices in zip(
+        first_snapshot.baseline_probe.spike_indices,
+        second_snapshot.baseline_probe.spike_indices,
+        strict=True,
+    ):
+        np.testing.assert_array_equal(first_indices, second_indices)
+
+
+def test_probe_patterns_is_deterministic_from_equivalent_states() -> None:
+    config = _pattern_config(seed=4)
+    first = build_network(config)
+    second = build_network(config)
+
+    first_probe = probe_patterns(first, config)
+    second_probe = probe_patterns(second, config)
+
+    np.testing.assert_array_equal(first_probe.evoked_rates_hz, second_probe.evoked_rates_hz)
+    for first_times, second_times in zip(
+        first_probe.spike_times_ms, second_probe.spike_times_ms, strict=True
+    ):
+        np.testing.assert_array_equal(first_times, second_times)
+
+
+def test_baseline_probe_shows_selective_recall() -> None:
+    config = _pattern_config(seed=0)
+    bundle = build_network(config)
+    probe = encode_patterns(bundle, config).baseline_probe
+
+    n_e = config.network.n_excitatory
+    target_vectors = []
+    for assembly in bundle.pattern_assemblies:
+        target = np.zeros(n_e)
+        target[assembly] = 1.0
+        target_vectors.append(target)
+
+    target_scores = []
+    non_target_scores = []
+    for pattern_index in range(bundle.n_patterns):
+        response = probe.evoked_rates_hz[pattern_index]
+        scores = [pattern_overlap_score(response, target) for target in target_vectors]
+        target_score = scores[pattern_index]
+        other_scores = [s for i, s in enumerate(scores) if i != pattern_index]
+        assert target_score > max(other_scores)
+        target_scores.append(target_score)
+        non_target_scores.extend(other_scores)
+
+        assembly_rate = float(np.mean(response[bundle.pattern_assemblies[pattern_index]]))
+        non_assembly = np.delete(response, bundle.pattern_assemblies[pattern_index])
+        assert assembly_rate > float(np.mean(non_assembly))
+
+    assert float(np.mean(target_scores)) > 0.4
+    assert float(np.mean(target_scores)) > float(np.mean(non_target_scores)) + 0.15
 
 
 def test_network_builds_and_runs_with_cython_runtime() -> None:

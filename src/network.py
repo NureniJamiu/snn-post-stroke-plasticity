@@ -1,8 +1,4 @@
-"""Recurrent LIF network builder and pattern-encoding routines.
-
-``build_network`` is implemented. ``encode_patterns`` and ``probe_patterns``
-remain interface stubs until the encoding/probing task is implemented.
-"""
+"""Recurrent LIF network builder and pattern-encoding routines."""
 
 from __future__ import annotations
 
@@ -362,22 +358,182 @@ def build_network(config: ExperimentConfig) -> NetworkBundle:
     )
 
 
-def encode_patterns(network: NetworkBundle, config: ExperimentConfig) -> object:
-    """Run the encoding phase: cycle cues through every stored pattern.
+@dataclass(frozen=True)
+class ProbeResult:
+    """Per-pattern evoked responses recorded by :func:`probe_patterns`.
 
-    Returns a baseline snapshot (at minimum: E->E weight matrix and baseline
-    evoked responses for each pattern) to be compared against post-lesion and
-    post-recovery measurements.
+    Attributes
+    ----------
+    evoked_rates_hz:
+        Array of shape ``(n_patterns, n_excitatory)`` holding each excitatory
+        neuron's mean firing rate (Hz) over the probe window after cueing the
+        corresponding stored pattern.
+    mean_firing_rates_hz:
+        Array of shape ``(n_patterns,)`` with the population mean across
+        excitatory neurons for each pattern probe.
+    spike_times_ms, spike_indices:
+        Lists with one entry per pattern. Entry ``k`` contains the times (ms)
+        and excitatory neuron indices of spikes recorded during pattern
+        ``k``'s probe window, suitable for raster plots and metric checks.
+    probe_window_ms:
+        Length in milliseconds of the measurement window after cue onset.
+    pattern_assemblies:
+        Copy of the disjoint excitatory assembly indices of shape
+        ``(n_patterns, assembly_size)``.
     """
-    raise NotImplementedError("network.encode_patterns is not implemented yet (MVP task)")
+
+    evoked_rates_hz: np.ndarray
+    mean_firing_rates_hz: np.ndarray
+    spike_times_ms: list[np.ndarray]
+    spike_indices: list[np.ndarray]
+    probe_window_ms: float
+    pattern_assemblies: np.ndarray
 
 
-def probe_patterns(network: NetworkBundle, config: ExperimentConfig) -> object:
+@dataclass(frozen=True)
+class EncodingSnapshot:
+    """Baseline state captured after the encoding phase.
+
+    Attributes
+    ----------
+    weights_ee_mV:
+        Dense ``(n_excitatory, n_excitatory)`` excitatory-to-excitatory weight
+        matrix in millivolts, indexed ``[presynaptic, postsynaptic]``.
+    baseline_probe:
+        Baseline :class:`ProbeResult` obtained immediately after encoding.
+    """
+
+    weights_ee_mV: np.ndarray
+    baseline_probe: ProbeResult
+
+
+def excitatory_weight_matrix(network: NetworkBundle) -> np.ndarray:
+    """Return the dense E->E weight matrix in mV, indexed ``[pre, post]``.
+
+    Missing synapses are zero; existing synapses carry ``synapses_ee.w`` in mV.
+    Rows therefore correspond to presynaptic (outgoing) neurons, so a
+    synapse-target lesion zeroes the affected rows.
+    """
+    n_excitatory = network.config.network.n_excitatory
+    weights = np.zeros((n_excitatory, n_excitatory), dtype=float)
+    pre = np.asarray(network.synapses_ee.i)
+    post = np.asarray(network.synapses_ee.j)
+    weights[pre, post] = np.asarray(network.synapses_ee.w / mV)
+    return weights
+
+
+def _recorded_spikes(network: NetworkBundle) -> tuple[np.ndarray, np.ndarray]:
+    """Return the excitatory monitor's spike times (ms) and indices as copies."""
+    return (
+        np.array(network.exc_monitor.t / ms, dtype=float, copy=True),
+        np.array(network.exc_monitor.i, dtype=int, copy=True),
+    )
+
+
+def probe_patterns(network: NetworkBundle, config: ExperimentConfig) -> ProbeResult:
     """Cue each stored pattern in turn and record the evoked network response.
 
-    For each pattern, present the cue for ``protocol.cue_duration_ms`` and
-    record spiking for ``protocol.probe_window_ms``, leaving
-    ``protocol.probe_settle_ms`` between patterns. Returns per-pattern evoked
-    responses (per-neuron firing rates) plus spike data for raster plots.
+    Probe timing is identical for every call (baseline, post-lesion and
+    post-recovery): for each pattern ``k`` in order,
+
+    1. set the cue on pattern ``k``'s assembly and run for
+       ``min(cue_duration_ms, probe_window_ms)``;
+    2. if the cue is shorter than the probe window, turn the cue off and run
+       the rest of the probe window;
+    3. collect excitatory spikes in ``[cue onset, cue onset + probe_window_ms)``
+       and convert per-neuron counts to Hz over ``probe_window_ms``;
+    4. turn the cue off and run for ``probe_settle_ms`` before the next
+       pattern.
+
+    No spikes from the settle period are counted in the response. Brian 2 is
+    re-seeded from ``derive_seed(config.seed, "probe")`` at the start of every
+    call so repeated probes from equivalent network states are deterministic.
     """
-    raise NotImplementedError("network.probe_patterns is not implemented yet (MVP task)")
+    brian2.seed(derive_seed(config.seed, "probe"))
+    protocol = config.protocol
+    n_excitatory = config.network.n_excitatory
+    probe_window_ms = float(protocol.probe_window_ms)
+    cue_on_ms = min(float(protocol.cue_duration_ms), probe_window_ms)
+    cue_off_ms = probe_window_ms - cue_on_ms
+    settle_ms = float(protocol.probe_settle_ms)
+
+    evoked_rates = np.zeros((network.n_patterns, n_excitatory), dtype=float)
+    mean_rates = np.zeros(network.n_patterns, dtype=float)
+    spike_times: list[np.ndarray] = []
+    spike_indices: list[np.ndarray] = []
+
+    for pattern_index in range(network.n_patterns):
+        count_before = len(network.exc_monitor.t)
+        network.set_cue(pattern_index)
+        network.network.run(cue_on_ms * ms)
+        if cue_off_ms > 0:
+            network.set_cue(None)
+            network.network.run(cue_off_ms * ms)
+
+        times, indices = _recorded_spikes(network)
+        window_times = times[count_before:]
+        window_indices = indices[count_before:]
+        counts = np.bincount(window_indices, minlength=n_excitatory)
+        pattern_rates = counts.astype(float) / (probe_window_ms / 1000.0)
+        evoked_rates[pattern_index] = pattern_rates
+        mean_rates[pattern_index] = float(np.mean(pattern_rates))
+        spike_times.append(window_times)
+        spike_indices.append(window_indices)
+
+        network.set_cue(None)
+        if settle_ms > 0:
+            network.network.run(settle_ms * ms)
+
+    return ProbeResult(
+        evoked_rates_hz=evoked_rates,
+        mean_firing_rates_hz=mean_rates,
+        spike_times_ms=spike_times,
+        spike_indices=spike_indices,
+        probe_window_ms=probe_window_ms,
+        pattern_assemblies=network.pattern_assemblies.copy(),
+    )
+
+
+def encode_patterns(network: NetworkBundle, config: ExperimentConfig) -> EncodingSnapshot:
+    """Run the encoding phase: cycle cues through every stored pattern.
+
+    The network is simulated for ``protocol.encoding_duration_ms``. Each
+    ``protocol.cue_period_ms`` cycle drives pattern ``cycle % n_patterns`` for
+    ``protocol.cue_duration_ms`` and leaves the cue off for the remainder of
+    the cycle; partial final cycles are honoured. Brian 2 is re-seeded from
+    ``derive_seed(config.seed, "encoding")`` at the start of encoding.
+
+    Returns an :class:`EncodingSnapshot` containing the dense E->E weight
+    matrix in mV and the baseline :class:`ProbeResult` from
+    :func:`probe_patterns` (identical probe timing for every later phase).
+    """
+    brian2.seed(derive_seed(config.seed, "encoding"))
+    protocol = config.protocol
+    total_ms = float(protocol.encoding_duration_ms)
+    cue_duration_ms = float(protocol.cue_duration_ms)
+    cue_period_ms = float(protocol.cue_period_ms)
+    elapsed_ms = 0.0
+    cycle = 0
+
+    network.set_cue(None)
+    while elapsed_ms < total_ms - 1e-9:
+        remaining_ms = total_ms - elapsed_ms
+        cycle_start_offset = 0.0
+        pattern_index = cycle % network.n_patterns
+        cue_on_ms = min(cue_duration_ms, cue_period_ms, remaining_ms)
+        if cue_on_ms > 0:
+            network.set_cue(pattern_index)
+            network.network.run(cue_on_ms * ms)
+            elapsed_ms += cue_on_ms
+            cycle_start_offset += cue_on_ms
+        network.set_cue(None)
+        cycle_remaining_ms = min(cue_period_ms - cycle_start_offset, total_ms - elapsed_ms)
+        if cycle_remaining_ms > 0:
+            network.network.run(cycle_remaining_ms * ms)
+            elapsed_ms += cycle_remaining_ms
+        cycle += 1
+
+    network.set_cue(None)
+    weights_ee_mV = excitatory_weight_matrix(network)
+    baseline_probe = probe_patterns(network, config)
+    return EncodingSnapshot(weights_ee_mV=weights_ee_mV, baseline_probe=baseline_probe)
