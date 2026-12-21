@@ -88,8 +88,10 @@ class NetworkConfig:
     p_inh_inh: float = 0.10
 
     # Background Poisson drive to every neuron (keeps the network spontaneously active).
-    background_rate_hz: float = 5.0
-    background_weight_mV: float = 0.1
+    # Tuned so an unstimulated baseline fires at a few Hz without saturating:
+    # rate * weight * tau_mem gives a mean depolarization of ~10 mV above rest.
+    background_rate_hz: float = 250.0
+    background_weight_mV: float = 2.0
 
     # Stored memories: disjoint assemblies of excitatory neurons.
     n_patterns: int = 3
