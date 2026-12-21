@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: in progress.** The environment, central configuration and recurrent LIF network builder (`src/network.py::build_network`) are implemented and tested. Pattern encoding/probing, lesion, plasticity, metrics, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
+> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder (`src/network.py::build_network`) and quantitative metrics (`src/metrics.py`) are implemented and tested. Pattern encoding/probing, lesion, plasticity, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
 
 ---
 
@@ -48,7 +48,7 @@ This model strips that idea down to its essentials so the question can be studie
 │   ├── network.py               # LIF network builder (implemented); encoding/probing stubs
 │   ├── lesion.py                # Deterministic neuron/synapse lesion logic (stub)
 │   ├── plasticity.py            # Bounded STDP and post-lesion recovery (stub)
-│   ├── metrics.py               # Firing rate, pattern overlap, weight drift (stub)
+│   ├── metrics.py               # Firing rate, pattern overlap, weight drift (implemented)
 │   └── plotting.py              # Figure generation (stub)
 ├── notebooks/
 │   └── 01_experiments.ipynb     # End-to-end experiments and figures (skeleton)
