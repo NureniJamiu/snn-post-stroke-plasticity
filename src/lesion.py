@@ -68,11 +68,17 @@ def select_lesioned_neurons(config: ExperimentConfig) -> np.ndarray:
 
 
 def _zero_outgoing_synapses(synapses: Synapses, selected: np.ndarray) -> None:
-    """Set weights to zero for every synapse whose presynaptic cell is selected."""
+    """Set weights to zero for every synapse whose presynaptic cell is selected.
+
+    Plastic E->E synapses also get their ``stdp_mask`` cleared so removed
+    synapses are never resurrected by STDP bounds during recovery.
+    """
     presynaptic = np.asarray(synapses.i)
     indices = np.flatnonzero(np.isin(presynaptic, selected))
     if indices.size:
         synapses.w[indices] = 0 * mV
+        if hasattr(synapses, "stdp_mask"):
+            synapses.stdp_mask[indices] = 0.0
 
 
 def apply_lesion(network: NetworkBundle, config: ExperimentConfig) -> np.ndarray:
