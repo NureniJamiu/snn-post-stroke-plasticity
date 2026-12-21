@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder (`src/network.py::build_network`) and quantitative metrics (`src/metrics.py`) are implemented and tested. Pattern encoding/probing, lesion, plasticity, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
+> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`) and quantitative metrics (`src/metrics.py`) are implemented and tested. Lesion, plasticity, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
 
 ---
 
@@ -28,8 +28,8 @@ Pattern recall in cortical networks depends on recurrent excitation within learn
 
 This model strips that idea down to its essentials so the question can be studied reproducibly on a laptop CPU:
 
-- **Network:** 320 excitatory + 80 inhibitory LIF neurons (80/20 ratio), sparse random recurrent connectivity, current-based synapses, Poisson background drive.
-- **Memories:** 3 disjoint assemblies of 40 excitatory neurons, each cued by Poisson stimulation.
+- **Network:** 320 excitatory + 80 inhibitory LIF neurons (80/20 ratio), sparse random recurrent connectivity, current-based synapses, Poisson background drive (250 Hz × 2.0 mV per neuron).
+- **Memories:** 3 disjoint assemblies of 40 excitatory neurons, each cued by Poisson stimulation (400 Hz × 2.0 mV per assembly neuron).
 - **Lesion:** after encoding, a deterministic random fraction (0%, 10%, 30%, 50%) of excitatory neurons is silenced — either the somas themselves or their outgoing synapses.
 - **Plasticity:** pair-based STDP on excitatory → excitatory synapses, with hard weight bounds, toggled on or off; recovery consists of periodic cue stimulation with probes after each epoch.
 
@@ -45,7 +45,7 @@ This model strips that idea down to its essentials so the question can be studie
 ├── Makefile                     # setup / test / lint / notebook shortcuts
 ├── src/
 │   ├── config.py                # Central hyperparameters, experiment grid, seed derivation
-│   ├── network.py               # LIF network builder (implemented); encoding/probing stubs
+│   ├── network.py               # LIF network builder, pattern encoding and recall probing (implemented)
 │   ├── lesion.py                # Deterministic neuron/synapse lesion logic (stub)
 │   ├── plasticity.py            # Bounded STDP and post-lesion recovery (stub)
 │   ├── metrics.py               # Firing rate, pattern overlap, weight drift (implemented)
@@ -55,7 +55,8 @@ This model strips that idea down to its essentials so the question can be studie
 ├── tests/
 │   ├── test_config.py
 │   ├── test_environment.py
-│   └── test_network.py          # builder determinism, connectivity, assemblies, runtime smoke
+│   ├── test_metrics.py          # firing rate, overlap, weight drift and summary metrics
+│   └── test_network.py          # builder, encoding/probing determinism, selective recall, runtime smoke
 └── figures/                     # Generated PNGs embedded below (populated by the notebook)
 ```
 
