@@ -97,8 +97,11 @@ class NetworkConfig:
     n_patterns: int = 3
     assembly_size: int = 40
     #: Per-neuron Poisson cue rate and weight driving an assembly during a cue.
-    cue_rate_hz: float = 200.0
-    cue_weight_mV: float = 0.6
+    #: Tuned so the cued assembly is clearly more active than non-target
+    #: assemblies during a probe, giving selective baseline recall while the
+    #: population mean stays near ~10 Hz (no runaway excitation).
+    cue_rate_hz: float = 400.0
+    cue_weight_mV: float = 2.0
 
     def __post_init__(self) -> None:
         if self.n_excitatory < 1 or self.n_inhibitory < 1:
