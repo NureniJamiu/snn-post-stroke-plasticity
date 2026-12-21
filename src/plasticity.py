@@ -22,11 +22,11 @@ import numpy as np
 from brian2 import ms
 
 from src.config import ExperimentConfig, derive_seed
-from src.metrics import pattern_overlap_score
 from src.network import (
     NetworkBundle,
     ProbeResult,
     excitatory_weight_matrix,
+    pattern_recall_scores,
     probe_patterns,
 )
 
@@ -215,16 +215,6 @@ def _run_periodic_cues(
     return cycle
 
 
-def _recall_scores(probe: ProbeResult, n_excitatory: int) -> np.ndarray:
-    """Cosine overlap of each pattern's evoked response with its target assembly."""
-    scores = np.zeros(probe.evoked_rates_hz.shape[0], dtype=float)
-    for pattern_index in range(scores.size):
-        target = np.zeros(n_excitatory, dtype=float)
-        target[probe.pattern_assemblies[pattern_index]] = 1.0
-        scores[pattern_index] = pattern_overlap_score(probe.evoked_rates_hz[pattern_index], target)
-    return scores
-
-
 def run_recovery(network: NetworkBundle, config: ExperimentConfig) -> RecoveryResult:
     """Run the post-lesion recovery phase with periodic cue stimulation.
 
@@ -245,7 +235,6 @@ def run_recovery(network: NetworkBundle, config: ExperimentConfig) -> RecoveryRe
     """
     active = configure_stdp(network, config)
     protocol = config.protocol
-    n_excitatory = config.network.n_excitatory
 
     network.set_cue(None)
     initial_weights = excitatory_weight_matrix(network)
@@ -270,7 +259,7 @@ def run_recovery(network: NetworkBundle, config: ExperimentConfig) -> RecoveryRe
                 network.synapses_ee.stdp_gain = 1.0
 
         weights_after = excitatory_weight_matrix(network)
-        recall_scores = _recall_scores(probe, n_excitatory)
+        recall_scores = pattern_recall_scores(probe)
         firing_rates = np.array(probe.mean_firing_rates_hz, dtype=float, copy=True)
         records.append(
             RecoveryEpoch(
