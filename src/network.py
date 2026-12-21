@@ -19,6 +19,7 @@ from brian2 import (
 )
 
 from src.config import ExperimentConfig, STDPConfig, derive_seed
+from src.metrics import pattern_overlap_score
 
 #: LIF membrane equation with current-based delta input (see build_network).
 _NEURON_EQS = """
@@ -542,6 +543,32 @@ def probe_patterns(network: NetworkBundle, config: ExperimentConfig) -> ProbeRes
         probe_window_ms=probe_window_ms,
         pattern_assemblies=network.pattern_assemblies.copy(),
     )
+
+
+def pattern_recall_scores(probe: ProbeResult) -> np.ndarray:
+    """Return each pattern's cosine overlap with its target assembly.
+
+    Parameters
+    ----------
+    probe:
+        A :class:`ProbeResult` containing one evoked response per stored pattern
+        and the matching pattern assemblies.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array of shape ``(n_patterns,)`` with the cosine similarity between each
+        pattern's per-neuron evoked response and its binary target assembly.
+        Values lie in ``[0, 1]`` (see :func:`src.metrics.pattern_overlap_score`).
+    """
+    n_patterns = probe.evoked_rates_hz.shape[0]
+    n_excitatory = probe.evoked_rates_hz.shape[1]
+    scores = np.zeros(n_patterns, dtype=float)
+    for pattern_index in range(n_patterns):
+        target = np.zeros(n_excitatory, dtype=float)
+        target[probe.pattern_assemblies[pattern_index]] = 1.0
+        scores[pattern_index] = pattern_overlap_score(probe.evoked_rates_hz[pattern_index], target)
+    return scores
 
 
 def encode_patterns(network: NetworkBundle, config: ExperimentConfig) -> EncodingSnapshot:

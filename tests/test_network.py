@@ -18,6 +18,7 @@ from src.network import (
     build_network,
     encode_patterns,
     excitatory_weight_matrix,
+    pattern_recall_scores,
     probe_patterns,
 )
 
@@ -407,6 +408,23 @@ def test_baseline_probe_shows_selective_recall() -> None:
 
     assert float(np.mean(target_scores)) > 0.4
     assert float(np.mean(target_scores)) > float(np.mean(non_target_scores)) + 0.15
+
+
+def test_pattern_recall_scores_match_manual_overlap() -> None:
+    config = _pattern_config(seed=0)
+    bundle = build_network(config)
+    probe = encode_patterns(bundle, config).baseline_probe
+
+    scores = pattern_recall_scores(probe)
+
+    assert scores.shape == (config.network.n_patterns,)
+    n_excitatory = config.network.n_excitatory
+    for pattern_index, assembly in enumerate(probe.pattern_assemblies):
+        target = np.zeros(n_excitatory)
+        target[assembly] = 1.0
+        expected = pattern_overlap_score(probe.evoked_rates_hz[pattern_index], target)
+        assert scores[pattern_index] == pytest.approx(expected)
+    assert np.all((scores >= 0.0) & (scores <= 1.0))
 
 
 def test_network_builds_and_runs_with_cython_runtime() -> None:
