@@ -130,6 +130,11 @@ config.py (ExperimentConfig, config_for, derive_seed)
   - Add a body (blank line after the summary) when the *why* is not obvious; use footers such as `BREAKING CHANGE: ...` when applicable.
   - Examples: `feat(network): add recurrent LIF network builder`, `feat(lesion): add deterministic neuron and synapse silencing`, `test(metrics): cover overlap edge cases`, `docs(readme): add verified multi-seed findings`, `chore(deps): pin runtime dependencies for Python 3.10-3.13`.
 - **Commit atomically:** one logical change per commit (implementation + its tests + relevant docs). Do not mix unrelated refactors or docs rewrites into a feature commit.
+- **Land work through pull requests and preserve atomic commits when merging.**
+  - Put feature, fix and docs work on a neutral branch and land it through a PR whose description closes its issue (`Closes #<issue>`) after `make check` passes. Do not push feature work directly to `main`.
+  - Give the PR title the same Conventional Commit form as a commit summary (imperative, lowercase, no trailing period, <= 72 characters).
+  - Merge with **Rebase and merge** so each atomic Conventional Commit in the PR lands on `main` individually in a linear history. Do not use GitHub's default `Merge pull request #...` / `Merging #...` message.
+  - Squash only when the whole PR is a single logical change; use a Conventional Commit summary as the squash message and put the details and `Closes #<issue>` in the body.
 - **Never** add `Co-Authored-By` trailers or any AI/agent attribution to commits, PR descriptions or docs.
 - Keep branch names neutral and descriptive of the change (e.g. `feat/lesion-module`), not of internal tooling.
 - Commit the executed notebook (with outputs) and the three `figures/*.png` files; do not commit `.venv/`, `results/`, `docs/PRD.md`, caches or `.ipynb_checkpoints/`.
