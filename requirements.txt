@@ -1,0 +1,33 @@
+# Runtime dependencies for post-stroke-plasticity-sim.
+#
+# Upstream scientific packages have raised their Python floors, so pins are
+# selected per interpreter version to keep the project's "Python 3.10+" promise:
+#
+#   Python 3.10        Python 3.11        Python 3.12        Python 3.13+
+#   brian2 2.9.0       brian2 2.9.0       brian2 2.10.1      brian2 2.11.0
+#   numpy 2.2.6        numpy 2.4.6        numpy 2.5.5        numpy 2.5.5
+#   scipy 1.15.3       scipy 1.17.1       scipy 1.18.1       scipy 1.18.1
+#   matplotlib 3.10.8  matplotlib 3.11.2  matplotlib 3.11.2  matplotlib 3.11.2
+#
+# Install with:  python -m pip install -r requirements.txt
+# (see requirements-dev.txt for test/lint tooling)
+
+# --- Core simulation -------------------------------------------------------
+brian2==2.9.0; python_version < "3.12"
+brian2==2.10.1; python_version == "3.12"
+brian2==2.11.0; python_version >= "3.13"
+
+# --- Numerics & plotting ---------------------------------------------------
+numpy==2.2.6; python_version < "3.11"
+numpy==2.4.6; python_version == "3.11"
+numpy==2.5.5; python_version >= "3.12"
+
+scipy==1.15.3; python_version < "3.11"
+scipy==1.17.1; python_version == "3.11"
+scipy==1.18.1; python_version >= "3.12"
+
+matplotlib==3.10.8; python_version < "3.11"
+matplotlib==3.11.2; python_version >= "3.11"
+
+# --- Notebook environment --------------------------------------------------
+jupyter==1.1.1
