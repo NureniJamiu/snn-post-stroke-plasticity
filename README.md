@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: scaffold.** The environment and configuration are in place, and the simulation modules and notebook are interface stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
+> **Project status: in progress.** The environment, central configuration and recurrent LIF network builder (`src/network.py::build_network`) are implemented and tested. Pattern encoding/probing, lesion, plasticity, metrics, plotting and the notebook sections remain stubs awaiting implementation. No experimental results exist yet; sections below that depend on them are explicitly marked as pending.
 
 ---
 
@@ -45,7 +45,7 @@ This model strips that idea down to its essentials so the question can be studie
 ├── Makefile                     # setup / test / lint / notebook shortcuts
 ├── src/
 │   ├── config.py                # Central hyperparameters, experiment grid, seed derivation
-│   ├── network.py               # LIF network builder, pattern encoding and probing (stub)
+│   ├── network.py               # LIF network builder (implemented); encoding/probing stubs
 │   ├── lesion.py                # Deterministic neuron/synapse lesion logic (stub)
 │   ├── plasticity.py            # Bounded STDP and post-lesion recovery (stub)
 │   ├── metrics.py               # Firing rate, pattern overlap, weight drift (stub)
@@ -54,7 +54,8 @@ This model strips that idea down to its essentials so the question can be studie
 │   └── 01_experiments.ipynb     # End-to-end experiments and figures (skeleton)
 ├── tests/
 │   ├── test_config.py
-│   └── test_environment.py
+│   ├── test_environment.py
+│   └── test_network.py          # builder determinism, connectivity, assemblies, runtime smoke
 └── figures/                     # Generated PNGs embedded below (populated by the notebook)
 ```
 
