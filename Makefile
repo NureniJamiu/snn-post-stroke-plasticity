@@ -35,7 +35,7 @@ format:
 
 notebook:
 	$(BIN)/jupyter nbconvert --to notebook --execute $(NOTEBOOK) \
-		--inplace --ExecutePreprocessor.timeout=1800
+		--inplace --ExecutePreprocessor.timeout=5400
 
 check: lint test
 
