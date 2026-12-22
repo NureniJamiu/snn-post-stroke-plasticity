@@ -16,6 +16,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import Normalize
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
+from matplotlib.ticker import MaxNLocator
 
 from src.config import FIGURE_FILES, FIGURES_DIR
 
@@ -25,8 +27,10 @@ matplotlib.use("Agg")
 # Colorblind-friendly Okabe-Ito palette, reused across the figures.
 _COLOR_SURVIVING = "#0072B2"
 _COLOR_LESIONED = "#D55E00"
+_COLOR_CONTROL = "#4D4D4D"
 _SERIES_COLORS = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00")
 _SERIES_MARKERS = ("o", "s", "^", "D", "v")
+_SERIES_LINESTYLES = ("-", "--", "-.", ":")
 
 
 def _resolve_out_path(out_path: Path | None, key: str) -> Path:
@@ -71,17 +75,24 @@ def plot_raster_comparison(
     phases: Mapping[str, tuple[np.ndarray, np.ndarray]],
     lesioned_indices: np.ndarray,
     out_path: Path | None = None,
+    *,
+    cue_duration_ms: float | None = None,
+    subtitle: str | None = None,
 ) -> Path:
     """Side-by-side spike rasters: Baseline -> Post-lesion -> Post-STDP recovery.
 
     ``phases`` maps a panel label to ``(spike_times_ms, neuron_indices)`` for
-    one representative seed; ``lesioned_indices`` highlights silenced neurons
-    with distinct spike colours and shaded rows. Saves to
-    ``figures/raster_comparison.png`` by default.
+    one representative seed (times aligned to cue onset for shared x-axes);
+    ``lesioned_indices`` highlights silenced neurons with distinct spike colours
+    and shaded rows. Saves to ``figures/raster_comparison.png`` by default.
     """
     phase_items = list(phases.items())
     if not phase_items:
         raise ValueError("phases must contain at least one phase")
+    if cue_duration_ms is not None and (
+        not np.isfinite(cue_duration_ms) or float(cue_duration_ms) <= 0.0
+    ):
+        raise ValueError("cue_duration_ms must be a positive finite number")
 
     lesioned_array = np.asarray(lesioned_indices)
     if lesioned_array.ndim != 1:
@@ -120,7 +131,7 @@ def plot_raster_comparison(
     fig, axes = plt.subplots(
         1,
         n_panels,
-        figsize=(4.6 * n_panels, 4.8),
+        figsize=(4.6 * n_panels, 5.1),
         sharex=True,
         sharey=True,
         squeeze=False,
@@ -135,7 +146,7 @@ def plot_raster_comparison(
                 start - 0.5,
                 stop + 0.5,
                 color=_COLOR_LESIONED,
-                alpha=0.10,
+                alpha=0.14,
                 linewidth=0,
                 zorder=0,
             )
@@ -146,35 +157,45 @@ def plot_raster_comparison(
         ax.scatter(
             times[surviving],
             indices[surviving],
-            s=6,
+            s=7,
             marker="|",
             color=_COLOR_SURVIVING,
-            linewidths=0.8,
-            label="Surviving neuron",
+            linewidths=0.9,
+            zorder=2,
         )
         if np.any(in_lesion):
             ax.scatter(
                 times[in_lesion],
                 indices[in_lesion],
-                s=6,
+                s=7,
                 marker="|",
                 color=_COLOR_LESIONED,
-                linewidths=0.8,
-                label="Lesioned neuron",
+                linewidths=0.9,
+                zorder=3,
             )
-        ax.set_title(label)
-        ax.set_xlabel("Time (ms)")
+        if cue_duration_ms is not None:
+            ax.axvline(
+                float(cue_duration_ms),
+                color=_COLOR_CONTROL,
+                linestyle="--",
+                linewidth=1.0,
+                alpha=0.75,
+                zorder=1,
+            )
+        ax.set_title(label, fontsize=11)
+        ax.set_xlabel("Time since cue onset (ms)")
         ax.set_ylim(-0.5, n_neurons - 0.5)
         ax.grid(axis="x", alpha=0.2, linewidth=0.5)
         ax.set_axisbelow(True)
 
-    panel_axes[0].set_ylabel("Neuron index")
-    if max_time > 0:
-        panel_axes[0].set_xlim(0.0, max_time * 1.02)
+    panel_axes[0].set_ylabel("Excitatory neuron index")
+    upper_x = max(max_time, float(cue_duration_ms) if cue_duration_ms is not None else 0.0)
+    if upper_x > 0:
+        panel_axes[0].set_xlim(0.0, upper_x * 1.02)
     else:
         panel_axes[0].set_xlim(0.0, 1.0)
 
-    legend_handles = [
+    legend_handles: list[Line2D | Patch] = [
         Line2D(
             [0],
             [0],
@@ -182,28 +203,55 @@ def plot_raster_comparison(
             marker="|",
             linestyle="None",
             markersize=9,
-            label="Surviving neuron",
+            markeredgewidth=1.4,
+            label="Surviving neuron spike",
         ),
     ]
     if lesioned.size:
+        legend_handles.extend(
+            [
+                Line2D(
+                    [0],
+                    [0],
+                    color=_COLOR_LESIONED,
+                    marker="|",
+                    linestyle="None",
+                    markersize=9,
+                    markeredgewidth=1.4,
+                    label="Lesioned neuron spike",
+                ),
+                Patch(
+                    facecolor=_COLOR_LESIONED,
+                    alpha=0.22,
+                    edgecolor="none",
+                    label="Lesioned neuron rows",
+                ),
+            ]
+        )
+    if cue_duration_ms is not None:
         legend_handles.append(
             Line2D(
                 [0],
                 [0],
-                color=_COLOR_LESIONED,
-                marker="|",
-                linestyle="None",
-                markersize=9,
-                label="Lesioned neuron",
+                color=_COLOR_CONTROL,
+                linestyle="--",
+                linewidth=1.1,
+                label=f"Cue offset ({float(cue_duration_ms):g} ms)",
             )
         )
-    panel_axes[-1].legend(
+
+    title = "Spike raster comparison across lesion and recovery phases"
+    if subtitle:
+        title = f"{title}\n{subtitle}"
+    fig.suptitle(title, fontsize=12)
+    fig.legend(
         handles=legend_handles,
-        loc="upper right",
+        loc="outside lower center",
+        ncol=len(legend_handles),
         fontsize="small",
-        framealpha=0.9,
+        frameon=True,
+        framealpha=0.95,
     )
-    fig.suptitle("Spike raster comparison across lesion and recovery phases", fontsize=12)
 
     path = _resolve_out_path(out_path, "raster")
     return _save_figure(fig, path)
@@ -214,11 +262,16 @@ def plot_recovery_curves(
     recall_mean: Mapping[str, Sequence[float]],
     recall_std: Mapping[str, Sequence[float]],
     out_path: Path | None = None,
+    *,
+    control_recall: tuple[float, float] | None = None,
+    subtitle: str | None = None,
 ) -> Path:
     """Recall overlap vs lesion severity, STDP off vs on, as mean +/- std.
 
     ``recall_mean`` and ``recall_std`` map a series label (e.g. ``"STDP off"``,
-    ``"STDP on"``) to values aligned with ``lesion_fractions``. Saves to
+    ``"STDP on"``) to values aligned with ``lesion_fractions``. Optional
+    ``control_recall`` supplies ``(mean, std)`` for the unlesioned 0% control
+    rendered as a horizontal reference band. Saves to
     ``figures/recovery_curves.png`` by default.
     """
     fractions = _validate_vector(np.asarray(lesion_fractions, dtype=float), "lesion_fractions")
@@ -230,6 +283,15 @@ def plot_recovery_curves(
         raise ValueError("recall_mean must contain at least one series")
     if set(recall_mean) != set(recall_std):
         raise ValueError("recall_mean and recall_std must have the same series labels")
+
+    if control_recall is not None:
+        if len(control_recall) != 2:
+            raise ValueError("control_recall must be a (mean, std) pair")
+        ctrl_mean, ctrl_std = float(control_recall[0]), float(control_recall[1])
+        if not (np.isfinite(ctrl_mean) and np.isfinite(ctrl_std)):
+            raise ValueError("control_recall values must be finite")
+        if not 0.0 <= ctrl_mean <= 1.0 or ctrl_std < 0.0:
+            raise ValueError("control_recall requires mean in [0, 1] and std >= 0")
 
     order = np.argsort(fractions)
     fractions = fractions[order]
@@ -247,20 +309,63 @@ def plot_recovery_curves(
             raise ValueError(f"Series {label!r} recall_mean must lie in [0, 1]")
         series.append((str(label), mean[order], std[order]))
 
-    fig, ax = plt.subplots(figsize=(7.2, 4.6), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(7.6, 4.9), constrained_layout=True)
+
+    if control_recall is not None:
+        ctrl_mean, ctrl_std = float(control_recall[0]), float(control_recall[1])
+        ax.axhspan(
+            max(0.0, ctrl_mean - ctrl_std),
+            min(1.0, ctrl_mean + ctrl_std),
+            color=_COLOR_CONTROL,
+            alpha=0.10,
+            linewidth=0,
+            zorder=0,
+        )
+        ax.axhline(
+            ctrl_mean,
+            color=_COLOR_CONTROL,
+            linestyle=":",
+            linewidth=1.5,
+            zorder=1,
+            label=f"Control 0% lesion ({ctrl_mean:.3f} ± {ctrl_std:.3f})",
+        )
+
+    n_series = len(series)
+    # Apply a small horizontal dodge to overlapping error bars so both series
+    # remain legible when STDP-off and STDP-on means are nearly identical.
+    if n_series > 1 and percent.size > 1:
+        min_gap = float(np.min(np.diff(np.unique(percent))))
+        dodge_step = min(0.7, 0.035 * min_gap)
+        offsets = (np.arange(n_series, dtype=float) - 0.5 * (n_series - 1)) * dodge_step
+    else:
+        offsets = np.zeros(n_series, dtype=float)
+
     for index, (label, mean, std) in enumerate(series):
         color = _SERIES_COLORS[index % len(_SERIES_COLORS)]
         marker = _SERIES_MARKERS[index % len(_SERIES_MARKERS)]
+        linestyle = _SERIES_LINESTYLES[index % len(_SERIES_LINESTYLES)]
+        x_plot = percent + offsets[index]
         lower = np.clip(mean - std, 0.0, 1.0)
         upper = np.clip(mean + std, 0.0, 1.0)
-        ax.fill_between(percent, lower, upper, color=color, alpha=0.20, linewidth=0)
-        ax.plot(
-            percent,
+        yerr_low = mean - lower
+        yerr_high = upper - mean
+
+        ax.fill_between(percent, lower, upper, color=color, alpha=0.12, linewidth=0, zorder=1)
+        ax.errorbar(
+            x_plot,
             mean,
+            yerr=[yerr_low, yerr_high],
             color=color,
             marker=marker,
-            markersize=6,
+            markersize=6.5,
+            markerfacecolor="white" if index % 2 == 1 else color,
+            markeredgewidth=1.5,
+            linestyle=linestyle,
             linewidth=2.0,
+            capsize=4,
+            elinewidth=1.4,
+            capthick=1.2,
+            zorder=3 + index,
             label=f"{label} (mean ± std)",
         )
 
@@ -272,14 +377,17 @@ def plot_recovery_curves(
     if ticks.size == 1:
         ax.set_xlim(ticks[0] - 5.0, ticks[0] + 5.0)
     else:
-        padding = max(2.0, 0.05 * float(ticks[-1] - ticks[0]))
+        padding = max(3.0, 0.08 * float(ticks[-1] - ticks[0]))
         ax.set_xlim(max(0.0, ticks[0] - padding), min(100.0, ticks[-1] + padding))
     ax.set_xlabel("Lesion severity (% excitatory neurons silenced)")
     ax.set_ylabel("Mean pattern recall overlap (cosine similarity)")
-    ax.set_title("Pattern recall vs lesion severity with and without STDP")
+    title = "Pattern recall vs lesion severity with and without STDP"
+    if subtitle:
+        title = f"{title}\n{subtitle}"
+    ax.set_title(title, fontsize=11.5)
     ax.grid(True, alpha=0.3, linestyle="--", linewidth=0.6)
     ax.set_axisbelow(True)
-    ax.legend(loc="best", framealpha=0.9)
+    ax.legend(loc="lower left", framealpha=0.95, fontsize="small")
 
     path = _resolve_out_path(out_path, "recovery")
     return _save_figure(fig, path)
@@ -289,11 +397,19 @@ def plot_weight_heatmap(
     weights_before: np.ndarray,
     weights_after: np.ndarray,
     out_path: Path | None = None,
+    *,
+    lesioned_indices: np.ndarray | None = None,
+    subtitle: str | None = None,
 ) -> Path:
-    """Before/after E->E synaptic weight heatmaps for one representative seed.
+    """Before/after E->E weight heatmaps plus weight change (Delta w) panel.
 
-    Both matrices are ``(n_excitatory, n_excitatory)`` arrays; lesioned neurons
-    have zero outgoing weights. Saves to ``figures/weight_heatmap.png`` by default.
+    Both matrices are ``(n_excitatory, n_excitatory)`` arrays in mV indexed
+    ``[presynaptic, postsynaptic]``. Absent synapses are zero; neuron-target
+    lesions leave silenced neurons' weights unchanged (``Delta w = 0``), while
+    surviving plastic pathways shift over recovery. When ``lesioned_indices``
+    is supplied, rows and columns are grouped into surviving neurons followed by
+    lesioned neurons with a dashed boundary. Saves to
+    ``figures/weight_heatmap.png`` by default.
     """
     before = np.asarray(weights_before, dtype=float)
     after = np.asarray(weights_after, dtype=float)
@@ -304,37 +420,159 @@ def plot_weight_heatmap(
     if not np.all(np.isfinite(before)) or not np.all(np.isfinite(after)):
         raise ValueError("Weight matrices must contain only finite values")
 
+    n_neurons = before.shape[0]
+    n_surviving: int | None = None
+    if lesioned_indices is not None:
+        lesioned_array = np.asarray(lesioned_indices)
+        if lesioned_array.ndim != 1:
+            raise ValueError("lesioned_indices must be a one-dimensional array")
+        if lesioned_array.size and not np.issubdtype(lesioned_array.dtype, np.integer):
+            raise ValueError("lesioned_indices must contain integer neuron indices")
+        lesioned = np.unique(lesioned_array.astype(int))
+        if lesioned.size and (lesioned[0] < 0 or lesioned[-1] >= n_neurons):
+            raise ValueError("lesioned_indices must lie in [0, n_neurons)")
+        if 0 < lesioned.size < n_neurons:
+            mask = np.zeros(n_neurons, dtype=bool)
+            mask[lesioned] = True
+            surviving = np.flatnonzero(~mask)
+            order = np.concatenate((surviving, lesioned))
+            before = before[np.ix_(order, order)]
+            after = after[np.ix_(order, order)]
+            n_surviving = int(surviving.size)
+
+    delta = after - before
     vmin = float(min(before.min(), after.min()))
     vmax = float(max(before.max(), after.max()))
     if vmax <= vmin:
         vmax = vmin + 1.0
-    norm = Normalize(vmin=vmin, vmax=vmax)
+    weight_norm = Normalize(vmin=vmin, vmax=vmax)
+
+    nonzero_abs = np.abs(delta[delta != 0.0])
+    if nonzero_abs.size:
+        max_abs_delta = float(nonzero_abs.max())
+        p95 = float(np.percentile(nonzero_abs, 95))
+        if p95 > 0.0 and p95 < max_abs_delta:
+            delta_lim = p95
+            delta_extend = "both"
+            delta_label = "Weight change Δw (mV, clipped at ±95th pct)"
+        else:
+            delta_lim = max_abs_delta
+            delta_extend = "neither"
+            delta_label = "Weight change Δw (mV)"
+    else:
+        delta_lim = 1.0
+        delta_extend = "neither"
+        delta_label = "Weight change Δw (mV)"
+    delta_norm = Normalize(vmin=-delta_lim, vmax=delta_lim)
 
     fig, axes = plt.subplots(
         1,
-        2,
-        figsize=(11.5, 4.8),
+        3,
+        figsize=(12.6, 4.8),
         sharex=True,
         sharey=True,
         constrained_layout=True,
     )
-    panels = (("Before recovery", before), ("After recovery", after))
-    image = None
-    for ax, (title, matrix) in zip(axes, panels, strict=True):
-        image = ax.imshow(
+    xlabel = (
+        "Postsynaptic neuron (surviving | lesioned)"
+        if n_surviving is not None
+        else "Postsynaptic neuron index"
+    )
+    ylabel = (
+        "Presynaptic neuron (surviving | lesioned)"
+        if n_surviving is not None
+        else "Presynaptic neuron index"
+    )
+
+    weight_image = None
+    for ax, (panel_title, matrix) in zip(
+        axes[:2],
+        (("Before recovery", before), ("After recovery", after)),
+        strict=True,
+    ):
+        weight_image = ax.imshow(
             matrix,
             origin="lower",
             aspect="equal",
             cmap="cividis",
-            norm=norm,
+            norm=weight_norm,
             interpolation="nearest",
         )
-        ax.set_title(title)
-        ax.set_xlabel("Postsynaptic neuron index")
-    axes[0].set_ylabel("Presynaptic neuron index")
+        if n_surviving is not None:
+            ax.axvline(
+                n_surviving - 0.5, color="#FFFFFF", linestyle="--", linewidth=1.0, alpha=0.85
+            )
+            ax.axhline(
+                n_surviving - 0.5, color="#FFFFFF", linestyle="--", linewidth=1.0, alpha=0.85
+            )
+        ax.set_title(panel_title, fontsize=11)
+        ax.set_xlabel(xlabel)
 
-    fig.colorbar(image, ax=list(axes), shrink=0.9, pad=0.02, label="Synaptic weight (mV)")
-    fig.suptitle("Excitatory-to-excitatory synaptic weights", fontsize=12)
+    delta_image = axes[2].imshow(
+        delta,
+        origin="lower",
+        aspect="equal",
+        cmap="RdBu_r",
+        norm=delta_norm,
+        interpolation="nearest",
+    )
+    if n_surviving is not None:
+        axes[2].axvline(
+            n_surviving - 0.5, color="#333333", linestyle="--", linewidth=1.0, alpha=0.85
+        )
+        axes[2].axhline(
+            n_surviving - 0.5, color="#333333", linestyle="--", linewidth=1.0, alpha=0.85
+        )
+        if n_neurons >= 20:
+            n_lesioned = n_neurons - n_surviving
+            axes[2].text(
+                n_surviving / 2.0,
+                n_surviving + n_lesioned / 2.0,
+                "Lesioned\n(Δw = 0)",
+                ha="center",
+                va="center",
+                fontsize=8.5,
+                color="#444444",
+            )
+            axes[2].text(
+                n_surviving + n_lesioned / 2.0,
+                n_surviving / 2.0,
+                "Lesioned\n(Δw = 0)",
+                ha="center",
+                va="center",
+                fontsize=8.5,
+                color="#444444",
+            )
+    axes[2].set_title("Weight change (After − Before)", fontsize=11)
+    axes[2].set_xlabel(xlabel)
+    axes[0].set_ylabel(ylabel)
+
+    fig.colorbar(
+        weight_image,
+        ax=list(axes[:2]),
+        location="bottom",
+        shrink=0.72,
+        pad=0.04,
+        aspect=32,
+        label="Synaptic weight (mV)",
+    )
+    delta_cbar = fig.colorbar(
+        delta_image,
+        ax=axes[2],
+        location="bottom",
+        shrink=0.92,
+        pad=0.04,
+        aspect=18,
+        extend=delta_extend,
+        label=delta_label,
+    )
+    delta_cbar.locator = MaxNLocator(nbins=5)
+    delta_cbar.update_ticks()
+
+    title = "Excitatory-to-excitatory synaptic weights across recovery"
+    if subtitle:
+        title = f"{title}\n{subtitle}"
+    fig.suptitle(title, fontsize=12)
 
     path = _resolve_out_path(out_path, "weights")
     return _save_figure(fig, path)
