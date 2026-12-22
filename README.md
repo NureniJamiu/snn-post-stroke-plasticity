@@ -4,7 +4,7 @@ A lightweight, reproducible spiking neural network (SNN) simulation exploring ho
 
 **Stack:** Python 3.10+, [Brian 2](https://brian2.readthedocs.io/), NumPy, SciPy, Matplotlib, Jupyter.
 
-> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`), quantitative metrics (`src/metrics.py`), bounded STDP with a post-lesion recovery protocol (`src/plasticity.py`) and headless figure generation (`src/plotting.py`) are implemented and tested. `notebooks/01_experiments.ipynb` now runs the single-seed pipeline (sections 2–4) and prints a single-seed summary table. Multi-seed aggregation, figures and README findings remain pending; no multi-seed results are claimed yet.
+> **Project status: in progress.** The environment, central configuration, recurrent LIF network builder and pattern encoding/recall probing (`src/network.py`), deterministic neuron/synapse lesions (`src/lesion.py`), quantitative metrics (`src/metrics.py`), bounded STDP with a post-lesion recovery protocol (`src/plasticity.py`), headless figure generation (`src/plotting.py`) and the multi-seed experiment runner/exporter (`src/experiments.py`) are implemented and tested. `notebooks/01_experiments.ipynb` runs sections 1–5 (single-seed pipeline and 5-seed × 7-condition aggregation saved under `results/`). Figure generation (section 6) and verified README findings (section 7) remain pending.
 
 ---
 
