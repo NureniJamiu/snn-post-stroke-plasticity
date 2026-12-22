@@ -102,6 +102,7 @@ To explore interactively, open the notebook with:
 **Verified environment**
 
 - Full end-to-end notebook execution (`make notebook`), figure regeneration, and `make check` were verified on **Python 3.12 / Linux** with `brian2 2.10.1`, `numpy 2.5.5`, `scipy 1.18.1`, `matplotlib 3.11.2`.
+- Clean-clone reproduction from `92a70d9` (`make setup`, `make check`, `make notebook`, and fixed-seed determinism checks) passed on **Python 3.12.16 / Linux x86_64** (`Intel Xeon @ 2.00GHz`, 4 vCPUs, `cython 3.1.3`, `pytest 9.2.0`, `ruff 0.17.8`): `make setup` in `1m 33s`, `make check` (`103 passed`) in `5m 30s`, `make notebook` in `~54m` with 0 errors and bit-for-bit identical regenerated PNGs in `figures/`.
 - Initial installation, lint/test checks, and single-seed scaffold execution were also verified on **Python 3.15.2 / macOS** with `brian2 2.11.0`, `numpy 2.5.5`, `scipy 1.18.1`, `matplotlib 3.11.2`.
 - Pins for Python 3.10–3.11 are specified via environment markers in `requirements.txt` and have not yet been verified end-to-end on those interpreters.
 

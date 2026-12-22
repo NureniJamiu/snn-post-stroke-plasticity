@@ -7,7 +7,7 @@ Guidance for AI coding agents and human contributors working in this repository.
 `post-stroke-plasticity-sim` is a lightweight, reproducible **Brian 2** spiking neural network (SNN) simulation. It explores how focal lesions (a deliberately simplified proxy for stroke) degrade associative pattern recall in a recurrent leaky integrate-and-fire (LIF) network, and whether spike-timing-dependent plasticity (STDP) supports recovery over time.
 
 - **Scope and requirements:** `docs/PRD.md` is the author's verbatim PRD and the source of truth. It is **local-only and git-ignored**: never commit, push, or link to it, and never mention it in `README.md` or other public-facing files. Do not edit it silently. If the implementation has to deviate from it, document the change in `README.md`.
-- **Current status:** MVP implementation and documentation complete (pending final clean-clone Definition-of-Done verification). All modules in `src/` (`config.py`, `network.py`, `lesion.py`, `metrics.py`, `plasticity.py`, `plotting.py`, `experiments.py`) are implemented and tested; `notebooks/01_experiments.ipynb` executes the single-seed pipeline, 5-seed × 7-condition grid (exporting under `results/`), and figure generation (`figures/`); and `README.md` embeds all three figures with verified multi-seed findings, calibrated hyperparameters, and model limitations.
+- **Current status:** MVP implementation, documentation, and clean-clone Definition-of-Done verification are complete. All modules in `src/` (`config.py`, `network.py`, `lesion.py`, `metrics.py`, `plasticity.py`, `plotting.py`, `experiments.py`) are implemented and tested; `notebooks/01_experiments.ipynb` executes the single-seed pipeline, 5-seed × 7-condition grid (exporting under `results/`), and figure generation (`figures/`); and `README.md` embeds all three figures with verified multi-seed findings, calibrated hyperparameters, and model limitations.
 - **Hard boundary:** this is a computational neuroscience learning project. It is **not** a clinical model of stroke, a diagnostic tool, or a biophysically realistic cortex. Never imply clinical validity in code, figures, commit messages or docs.
 
 ## 2. Commands
@@ -155,11 +155,11 @@ Completed MVP stages:
 1. `src/network.py`, `src/metrics.py`, `src/lesion.py`, `src/plasticity.py`, `src/plotting.py`, `src/experiments.py` and their unit/smoke tests.
 2. End-to-end execution of `notebooks/01_experiments.ipynb` across all 5 seeds × 7 conditions, exporting raw/aggregated metrics under `results/` and committing the three PNGs in `figures/`.
 3. `README.md` with embedded figures, verified multi-seed findings, final calibrated hyperparameters/design notes, and model limitations.
+4. Clean-clone Definition-of-Done verification (`make setup`, `make check`, `make notebook`, figure hash check, PRD exclusion check, and fixed-seed determinism checks).
 
-Remaining before closing the MVP milestone:
+Optional follow-up (not required for the MVP Definition of Done):
 
-- Verify the Definition of Done from a clean clone (`make setup`, `make check`, `make notebook`, determinism check).
-- Optional stretch goal (not required for the MVP Definition of Done): progressive-degradation quick run.
+- Progressive-degradation quick run.
 
 ## 10. Out of scope for the MVP (V2 backlog)
 
