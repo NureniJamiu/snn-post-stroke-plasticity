@@ -7,7 +7,7 @@ Guidance for AI coding agents and human contributors working in this repository.
 `post-stroke-plasticity-sim` is a lightweight, reproducible **Brian 2** spiking neural network (SNN) simulation. It explores how focal lesions (a deliberately simplified proxy for stroke) degrade associative pattern recall in a recurrent leaky integrate-and-fire (LIF) network, and whether spike-timing-dependent plasticity (STDP) supports recovery over time.
 
 - **Scope and requirements:** `docs/PRD.md` is the author's verbatim PRD and the source of truth. It is **local-only and git-ignored**: never commit, push, or link to it, and never mention it in `README.md` or other public-facing files. Do not edit it silently. If the implementation has to deviate from it, document the change in `README.md`.
-- **Current status:** implementation in progress. `src/config.py`, `src/network.py` (builder, pattern encoding and recall probing), `src/lesion.py`, `src/metrics.py`, `src/plasticity.py` (bounded STDP and recovery protocol), `src/plotting.py` (headless PNG figure generation) and `src/experiments.py` (multi-seed grid runner, aggregation and export) are implemented. `notebooks/01_experiments.ipynb` implements and executes sections 1–6 (single-seed pipeline, 5-seed × 7-condition aggregation exporting under `results/`, and the three PNG figures committed in `figures/`); section 7 (README findings) remains `TODO`.
+- **Current status:** MVP implementation and documentation complete (pending final clean-clone Definition-of-Done verification). All modules in `src/` (`config.py`, `network.py`, `lesion.py`, `metrics.py`, `plasticity.py`, `plotting.py`, `experiments.py`) are implemented and tested; `notebooks/01_experiments.ipynb` executes the single-seed pipeline, 5-seed × 7-condition grid (exporting under `results/`), and figure generation (`figures/`); and `README.md` embeds all three figures with verified multi-seed findings, calibrated hyperparameters, and model limitations.
 - **Hard boundary:** this is a computational neuroscience learning project. It is **not** a clinical model of stroke, a diagnostic tool, or a biophysically realistic cortex. Never imply clinical validity in code, figures, commit messages or docs.
 
 ## 2. Commands
@@ -30,7 +30,7 @@ make clean        # remove caches (keeps .venv)
 .venv/bin/python -m pytest
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
-.venv/bin/jupyter nbconvert --to notebook --execute notebooks/01_experiments.ipynb --inplace --ExecutePreprocessor.timeout=1800
+.venv/bin/jupyter nbconvert --to notebook --execute notebooks/01_experiments.ipynb --inplace --ExecutePreprocessor.timeout=5400
 ```
 
 Do not add dependencies without pinning them in `requirements.txt` (runtime) or `requirements-dev.txt` (dev only), and keep the Python 3.10+ markers working. No `pandas`, `seaborn`, `scikit-learn` etc. in the MVP: NumPy, SciPy, Matplotlib, Brian 2 and Jupyter are the whole runtime stack.
@@ -39,34 +39,36 @@ Do not add dependencies without pinning them in `requirements.txt` (runtime) or 
 
 ```text
 ├── docs/PRD.md              # LOCAL-ONLY requirements (git-ignored, never pushed)
-├── README.md                # framing, how to run, verified findings, figures, limitations
+├── README.md                # framing, how to run, embedded figures, verified findings, design notes, limitations
 ├── AGENTS.md                # this file
 ├── requirements.txt         # pinned runtime deps with per-Python-version markers
 ├── requirements-dev.txt     # pytest, ruff
 ├── pyproject.toml           # ruff + pytest config (tool config only, not a build config)
 ├── Makefile                 # setup / test / lint / notebook shortcuts
 ├── src/
-│   ├── config.py            # IMPLEMENTED: dataclasses, experiment grid, deterministic seeds
-│   ├── network.py           # implemented: build LIF network, encode patterns, probe recall
-│   ├── lesion.py            # implemented: deterministic neuron/synapse lesion selection + application
-│   ├── plasticity.py        # implemented: bounded STDP on E->E synapses, recovery phase
-│   ├── metrics.py           # implemented: firing rate, pattern overlap, weight drift, mean±std
-│   └── plotting.py          # implemented: headless raster, recovery and weight figures (addition to the original module list)
+│   ├── config.py            # central dataclasses, experiment grid, deterministic seeds
+│   ├── network.py           # LIF network builder, pattern encoding, recall probing and scoring
+│   ├── lesion.py            # deterministic neuron/synapse lesion selection and application
+│   ├── plasticity.py        # bounded STDP on E->E synapses and post-lesion recovery protocol
+│   ├── metrics.py           # firing rate, pattern overlap, weight drift, mean±std summary
+│   ├── plotting.py          # headless raster, recovery curve and weight heatmap figures
+│   └── experiments.py       # multi-seed grid runner, aggregation and CSV/JSON/NPZ export
 ├── notebooks/
-│   └── 01_experiments.ipynb # single-seed pipeline (sections 1-4); multi-seed/figures TODO
+│   └── 01_experiments.ipynb # end-to-end single-seed and 5-seed experiment notebook (committed with outputs)
 ├── tests/
 │   ├── test_config.py       # config, condition grid and seed-derivation tests
 │   ├── test_environment.py  # dependency import smoke tests
 │   ├── test_experiment_pipeline.py # fast end-to-end build/encode/probe/lesion/recovery smoke (numpy runtime)
+│   ├── test_experiments.py  # multi-seed grid runner, aggregation, export and determinism tests
 │   ├── test_lesion.py       # lesion selection, edge fractions and neuron/synapse effect tests
 │   ├── test_metrics.py      # firing rate, overlap, weight drift and summary metric tests
 │   ├── test_network.py      # builder, encoding/probing determinism, selective recall and runtime smoke tests
-│   ├── test_plotting.py     # headless PNG output, default output paths and input validation
-│   └── test_plasticity.py   # STDP bounds/off-equality, recovery determinism and per-epoch records
+│   ├── test_plasticity.py   # STDP bounds/off-equality, recovery determinism and per-epoch records
+│   └── test_plotting.py     # headless PNG output, default output paths and input validation
 └── figures/                 # committed PNGs (raster_comparison, recovery_curves, weight_heatmap)
 ```
 
-`results/` is created at runtime for raw per-seed outputs and is git-ignored. `src/plotting.py` and `src/plasticity.py` are intentional additions to the original illustrative tree: the specification requires both plasticity and figures.
+`results/` is created at runtime for raw per-seed outputs and is git-ignored. `src/plasticity.py`, `src/plotting.py` and `src/experiments.py` are intentional additions to the original illustrative tree so plasticity, figures, and multi-seed aggregation/export remain modular and unit-testable.
 
 ## 4. Architecture and data flow
 
@@ -76,8 +78,9 @@ config.py (ExperimentConfig, config_for, derive_seed)
    -> lesion.py      apply_lesion (after encoding)
    -> plasticity.py  configure_stdp -> run_recovery (periodic cues, per-epoch probes)
    -> metrics.py     mean_firing_rate_hz, pattern_overlap_score, weight_drift, summarize
-   -> plotting.py    plot_raster_comparison, plot_recovery_curves, plot_weight_heatmap
-   -> notebooks/01_experiments.ipynb orchestrates, aggregates across seeds, writes results/
+   -> experiments.py run_experiment_grid -> aggregate_results -> save_results (results/)
+   -> plotting.py    plot_raster_comparison, plot_recovery_curves, plot_weight_heatmap (figures/)
+   -> notebooks/01_experiments.ipynb orchestrates end-to-end runs and displays summaries
 ```
 
 - The notebook orchestrates and presents; simulation and analysis logic lives in `src/` so it can be unit-tested.
@@ -145,14 +148,18 @@ config.py (ExperimentConfig, config_for, derive_seed)
 - Commit the executed notebook (with outputs) and the three `figures/*.png` files; do not commit `.venv/`, `results/`, `docs/PRD.md`, caches or `.ipynb_checkpoints/`.
 - Keep the README and `AGENTS.md` in sync when commands, structure or conventions change.
 
-## 9. Implementation order (next steps)
+## 9. MVP status and next steps
 
-1. `src/network.py`: build the LIF network, seed handling, pattern assemblies, background/cue drive; verify a stable baseline firing rate and clean raster.
-2. `src/metrics.py` + tests; baseline encoding and probing.
-3. `src/lesion.py` + tests; post-lesion probe and firing-rate drop.
-4. `src/plasticity.py` + tests; STDP on/off recovery with periodic cues and weight-bound checks.
-5. Wire `src/plotting.py` into `notebooks/01_experiments.ipynb` across all seeds in `SEEDS` (plus optional progressive-degradation quick run).
-6. Run `make notebook`; inspect figures; write verified findings, limitations and deviations into `README.md`; embed the three figures; tick the Definition of Done.
+Completed MVP stages:
+
+1. `src/network.py`, `src/metrics.py`, `src/lesion.py`, `src/plasticity.py`, `src/plotting.py`, `src/experiments.py` and their unit/smoke tests.
+2. End-to-end execution of `notebooks/01_experiments.ipynb` across all 5 seeds × 7 conditions, exporting raw/aggregated metrics under `results/` and committing the three PNGs in `figures/`.
+3. `README.md` with embedded figures, verified multi-seed findings, final calibrated hyperparameters/design notes, and model limitations.
+
+Remaining before closing the MVP milestone:
+
+- Verify the Definition of Done from a clean clone (`make setup`, `make check`, `make notebook`, determinism check).
+- Optional stretch goal (not required for the MVP Definition of Done): progressive-degradation quick run.
 
 ## 10. Out of scope for the MVP (V2 backlog)
 
