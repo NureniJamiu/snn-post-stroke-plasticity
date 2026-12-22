@@ -196,3 +196,63 @@ def test_plot_weight_heatmap_rejects_invalid_inputs(tmp_path: Path) -> None:
             np.zeros((2, 2)),
             out_path=out_path,
         )
+    with pytest.raises(ValueError):
+        plot_weight_heatmap(
+            np.eye(3),
+            np.eye(3),
+            out_path=out_path,
+            lesioned_indices=np.array([3], dtype=int),
+        )
+
+
+def test_plotting_optional_annotations_and_validation(tmp_path: Path) -> None:
+    raster_path = plot_raster_comparison(
+        {
+            "Baseline": (np.array([10.0, 120.0]), np.array([0, 1], dtype=int)),
+            "Post-lesion": (np.array([20.0]), np.array([0], dtype=int)),
+        },
+        np.array([1], dtype=int),
+        out_path=tmp_path / "raster_annotated.png",
+        cue_duration_ms=100.0,
+        subtitle="Seed 0, 30% lesion",
+    )
+    recovery_path = plot_recovery_curves(
+        (0.10, 0.30, 0.50),
+        {"STDP off": [0.59, 0.55, 0.44], "STDP on": [0.59, 0.56, 0.43]},
+        {"STDP off": [0.01, 0.02, 0.04], "STDP on": [0.01, 0.02, 0.04]},
+        out_path=tmp_path / "recovery_annotated.png",
+        control_recall=(0.60, 0.005),
+        subtitle="n = 5 seeds",
+    )
+    rng = np.random.default_rng(0)
+    before = np.where(rng.random((24, 24)) < 0.2, 0.5, 0.0)
+    after = before.copy()
+    after[:16, :16] = np.where(
+        before[:16, :16] > 0, before[:16, :16] + rng.normal(0, 0.05, (16, 16)), 0.0
+    )
+    weights_path = plot_weight_heatmap(
+        before,
+        after,
+        out_path=tmp_path / "weights_grouped.png",
+        lesioned_indices=np.arange(16, 24, dtype=int),
+        subtitle="Seed 0, 30% lesion + STDP",
+    )
+    for path in (raster_path, recovery_path, weights_path):
+        _assert_png(path)
+    _assert_no_open_figures()
+
+    with pytest.raises(ValueError):
+        plot_raster_comparison(
+            {"Baseline": (np.array([1.0]), np.array([0], dtype=int))},
+            np.array([], dtype=int),
+            out_path=tmp_path / "bad_cue.png",
+            cue_duration_ms=0.0,
+        )
+    with pytest.raises(ValueError):
+        plot_recovery_curves(
+            [0.10],
+            {"STDP off": [0.5]},
+            {"STDP off": [0.1]},
+            out_path=tmp_path / "bad_ctrl.png",
+            control_recall=(1.2, 0.05),
+        )
