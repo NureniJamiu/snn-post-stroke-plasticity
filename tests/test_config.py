@@ -8,6 +8,10 @@ from src.config import (
     FIGURE_FILES,
     LESION_FRACTIONS,
     MVP_CONDITIONS,
+    PROGRESSIVE_EPOCHS_PER_STEP,
+    PROGRESSIVE_LESION_FRACTIONS,
+    PROGRESSIVE_SEEDS,
+    PROGRESSIVE_STDP_MODES,
     SEEDS,
     Condition,
     ExperimentConfig,
@@ -17,6 +21,7 @@ from src.config import (
     STDPConfig,
     config_for,
     derive_seed,
+    progressive_config_for,
 )
 
 
@@ -145,3 +150,20 @@ def test_protocol_config_validation() -> None:
 def test_condition_validation() -> None:
     with pytest.raises(ValueError, match="fraction"):
         Condition("bad", lesion_fraction=2.0, stdp_enabled=False)
+
+
+def test_progressive_quick_run_constants_and_config() -> None:
+    assert PROGRESSIVE_LESION_FRACTIONS == (0.10, 0.20, 0.30, 0.40, 0.50)
+    assert PROGRESSIVE_SEEDS == (0, 1, 2)
+    assert set(PROGRESSIVE_SEEDS).issubset(SEEDS)
+    assert len(PROGRESSIVE_SEEDS) < len(SEEDS)
+    assert PROGRESSIVE_STDP_MODES == (False, True)
+    assert PROGRESSIVE_EPOCHS_PER_STEP == 1
+
+    for seed in PROGRESSIVE_SEEDS:
+        for stdp_enabled in PROGRESSIVE_STDP_MODES:
+            cfg = progressive_config_for(seed, stdp_enabled)
+            assert cfg.seed == seed
+            assert cfg.lesion == LesionConfig(fraction=0.0, target="neuron")
+            assert cfg.stdp.enabled is stdp_enabled
+            assert cfg.protocol.recovery_epochs == PROGRESSIVE_EPOCHS_PER_STEP

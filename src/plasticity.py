@@ -215,7 +215,12 @@ def _run_periodic_cues(
     return cycle
 
 
-def run_recovery(network: NetworkBundle, config: ExperimentConfig) -> RecoveryResult:
+def run_recovery(
+    network: NetworkBundle,
+    config: ExperimentConfig,
+    *,
+    epoch_offset: int = 0,
+) -> RecoveryResult:
     """Run the post-lesion recovery phase with periodic cue stimulation.
 
     The recovery phase lasts ``protocol.recovery_epochs`` epochs of
@@ -225,14 +230,21 @@ def run_recovery(network: NetworkBundle, config: ExperimentConfig) -> RecoveryRe
     is a time-matched control that isolates the effect of plasticity.
 
     Every epoch seeds Brian 2 from
-    ``derive_seed(config.seed, "recovery", "epoch", epoch)``; probes use their
-    own deterministic seed through :func:`src.network.probe_patterns`.
-    Plasticity is paused while each probe runs so the probe measures recall
-    without additionally updating weights.
+    ``derive_seed(config.seed, "recovery", "epoch", epoch_offset + epoch)``;
+    probes use their own deterministic seed through
+    :func:`src.network.probe_patterns`. ``epoch_offset`` lets multi-step
+    protocols such as the optional progressive-degradation quick run advance
+    the recovery RNG stream across successive calls without reusing identical
+    epoch seeds. Recorded epoch indices stay local to this call
+    (``0 .. recovery_epochs - 1``). Plasticity is paused while each probe runs
+    so the probe measures recall without additionally updating weights.
 
     Returns a :class:`RecoveryResult` with per-epoch records (recall scores,
     firing rates, E->E weight snapshots and probe spike data).
     """
+    if epoch_offset < 0:
+        raise ValueError("epoch_offset must be >= 0")
+
     active = configure_stdp(network, config)
     protocol = config.protocol
 
@@ -242,7 +254,7 @@ def run_recovery(network: NetworkBundle, config: ExperimentConfig) -> RecoveryRe
     cycle = 0
 
     for epoch in range(protocol.recovery_epochs):
-        brian2.seed(derive_seed(config.seed, "recovery", "epoch", epoch))
+        brian2.seed(derive_seed(config.seed, "recovery", "epoch", epoch_offset + epoch))
         cycle = _run_periodic_cues(
             network,
             config,

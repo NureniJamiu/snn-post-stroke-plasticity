@@ -280,6 +280,14 @@ MVP_CONDITIONS: tuple[Condition, ...] = (
     Condition("lesion_stdp_50", lesion_fraction=0.50, stdp_enabled=True),
 )
 
+#: Optional progressive-degradation quick run: cumulative excitatory lesion
+#: fractions, adding 10 percentage points per step, and a small documented
+#: seed subset. Each step runs one recovery epoch before the recall probe.
+PROGRESSIVE_LESION_FRACTIONS: tuple[float, ...] = (0.10, 0.20, 0.30, 0.40, 0.50)
+PROGRESSIVE_SEEDS: tuple[int, ...] = SEEDS[:3]
+PROGRESSIVE_STDP_MODES: tuple[bool, ...] = (False, True)
+PROGRESSIVE_EPOCHS_PER_STEP: int = 1
+
 
 def config_for(condition: Condition, seed: int) -> ExperimentConfig:
     """Build the :class:`ExperimentConfig` for one condition and one seed."""
@@ -292,6 +300,24 @@ def config_for(condition: Condition, seed: int) -> ExperimentConfig:
             target=condition.lesion_target,
         ),
         stdp=replace(base.stdp, enabled=condition.stdp_enabled),
+    )
+
+
+def progressive_config_for(seed: int, stdp_enabled: bool) -> ExperimentConfig:
+    """Build the base config for the optional progressive-degradation run.
+
+    The base config has no lesion yet; per-step cumulative lesion fractions are
+    applied by :mod:`src.progressive` using nested deterministic selection.
+    """
+    condition = Condition(
+        name="progressive_stdp_on" if stdp_enabled else "progressive_stdp_off",
+        lesion_fraction=0.0,
+        stdp_enabled=stdp_enabled,
+    )
+    config = config_for(condition, seed)
+    return replace(
+        config,
+        protocol=replace(config.protocol, recovery_epochs=PROGRESSIVE_EPOCHS_PER_STEP),
     )
 
 

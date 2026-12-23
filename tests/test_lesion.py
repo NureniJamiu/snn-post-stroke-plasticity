@@ -15,7 +15,12 @@ from src.config import (
     ProtocolConfig,
     derive_seed,
 )
-from src.lesion import apply_lesion, select_lesioned_neurons
+from src.lesion import (
+    apply_lesion,
+    apply_progressive_lesion,
+    select_lesioned_neurons,
+    select_progressive_lesioned_neurons,
+)
 from src.network import (
     NetworkBundle,
     build_network,
@@ -265,3 +270,67 @@ def test_apply_lesion_rejects_mismatched_network_size() -> None:
     )
     with pytest.raises(ValueError, match="does not match"):
         apply_lesion(bundle, mismatched)
+
+
+def test_progressive_selection_is_nested_deterministic_and_target_invariant() -> None:
+    fractions = (0.10, 0.20, 0.30, 0.40, 0.50)
+    neuron_cfgs = [_config(seed=4, fraction=f, target="neuron") for f in fractions]
+    selected = [select_progressive_lesioned_neurons(cfg) for cfg in neuron_cfgs]
+
+    for psi, cfg in zip(selected, neuron_cfgs, strict=True):
+        assert psi.size == int(round(cfg.lesion.fraction * cfg.network.n_excitatory))
+        assert np.all(psi[:-1] <= psi[1:])
+        assert len(np.unique(psi)) == psi.size
+        assert np.all((psi >= 0) & (psi < cfg.network.n_excitatory))
+
+    for previous, current in zip(selected[:-1], selected[1:], strict=True):
+        assert set(previous).issubset(set(current))
+
+    for seed, fraction in ((0, 0.1), (1, 0.3), (4, 0.5)):
+        first = select_progressive_lesioned_neurons(_config(seed=seed, fraction=fraction))
+        second = select_progressive_lesioned_neurons(_config(seed=seed, fraction=fraction))
+        np.testing.assert_array_equal(first, second)
+        synapse = select_progressive_lesioned_neurons(
+            _config(seed=seed, fraction=fraction, target="synapse")
+        )
+        np.testing.assert_array_equal(first, synapse)
+
+    assert not np.array_equal(
+        selected[2],
+        select_progressive_lesioned_neurons(_config(seed=5, fraction=0.30, target="neuron")),
+    )
+
+
+def test_progressive_lesion_edges_and_cumulative_application() -> None:
+    assert select_progressive_lesioned_neurons(_config(fraction=0.0)).size == 0
+    np.testing.assert_array_equal(
+        select_progressive_lesioned_neurons(_config(fraction=1.0)),
+        np.arange(40),
+    )
+
+    config_10 = _config(seed=0, fraction=0.10, target="neuron")
+    config_20 = _config(seed=0, fraction=0.20, target="neuron")
+    bundle = build_network(config_10)
+    weights_before = excitatory_weight_matrix(bundle)
+
+    first = apply_progressive_lesion(bundle, config_10)
+    second = apply_progressive_lesion(bundle, config_20)
+
+    assert set(first).issubset(set(second))
+    silenced = np.asarray(bundle.excitatory.silenced, dtype=bool)
+    assert np.all(silenced[second])
+    assert np.array_equal(np.flatnonzero(silenced), second)
+    np.testing.assert_array_equal(excitatory_weight_matrix(bundle), weights_before)
+
+    synapse_10 = _config(seed=0, fraction=0.10, target="synapse")
+    synapse_20 = _config(seed=0, fraction=0.20, target="synapse")
+    synapse_bundle = build_network(synapse_10)
+    apply_progressive_lesion(synapse_bundle, synapse_10)
+    apply_progressive_lesion(synapse_bundle, synapse_20)
+    weights_after = excitatory_weight_matrix(synapse_bundle)
+    assert np.all(weights_after[second, :] == 0.0)
+    surviving = np.setdiff1d(np.arange(40), second)
+    np.testing.assert_array_equal(
+        weights_after[surviving],
+        excitatory_weight_matrix(build_network(synapse_10))[surviving],
+    )
