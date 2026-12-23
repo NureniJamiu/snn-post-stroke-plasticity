@@ -7,7 +7,7 @@ Guidance for AI coding agents and human contributors working in this repository.
 `post-stroke-plasticity-sim` is a lightweight, reproducible **Brian 2** spiking neural network (SNN) simulation. It explores how focal lesions (a deliberately simplified proxy for stroke) degrade associative pattern recall in a recurrent leaky integrate-and-fire (LIF) network, and whether spike-timing-dependent plasticity (STDP) supports recovery over time.
 
 - **Scope and requirements:** `docs/PRD.md` is the author's verbatim PRD and the source of truth. It is **local-only and git-ignored**: never commit, push, or link to it, and never mention it in `README.md` or other public-facing files. Do not edit it silently. If the implementation has to deviate from it, document the change in `README.md`.
-- **Current status:** MVP implementation, documentation, and clean-clone Definition-of-Done verification are complete. All modules in `src/` (`config.py`, `network.py`, `lesion.py`, `metrics.py`, `plasticity.py`, `plotting.py`, `experiments.py`) are implemented and tested; `notebooks/01_experiments.ipynb` executes the single-seed pipeline, 5-seed × 7-condition grid (exporting under `results/`), and figure generation (`figures/`); and `README.md` embeds all three figures with verified multi-seed findings, calibrated hyperparameters, and model limitations.
+- **Current status:** MVP implementation, documentation, and clean-clone Definition-of-Done verification are complete. All modules in `src/` (`config.py`, `network.py`, `lesion.py`, `metrics.py`, `plasticity.py`, `plotting.py`, `experiments.py`, `progressive.py`) are implemented and tested; `notebooks/01_experiments.ipynb` executes the single-seed pipeline, 5-seed × 7-condition grid (exporting under `results/`), figure generation (`figures/`), and the optional progressive-degradation quick run (3-seed × 2-mode stacked-lesion table, exporting under `results/`); and `README.md` embeds all three figures with verified multi-seed findings, calibrated hyperparameters, progressive-run results, and model limitations.
 - **Hard boundary:** this is a computational neuroscience learning project. It is **not** a clinical model of stroke, a diagnostic tool, or a biophysically realistic cortex. Never imply clinical validity in code, figures, commit messages or docs.
 
 ## 2. Commands
@@ -52,9 +52,10 @@ Do not add dependencies without pinning them in `requirements.txt` (runtime) or 
 │   ├── plasticity.py        # bounded STDP on E->E synapses and post-lesion recovery protocol
 │   ├── metrics.py           # firing rate, pattern overlap, weight drift, mean±std summary
 │   ├── plotting.py          # headless raster, recovery curve and weight heatmap figures
-│   └── experiments.py       # multi-seed grid runner, aggregation and CSV/JSON/NPZ export
+│   ├── experiments.py       # multi-seed grid runner, aggregation and CSV/JSON/NPZ export
+│   └── progressive.py       # optional stacked-lesion quick run, aggregation and CSV/JSON export
 ├── notebooks/
-│   └── 01_experiments.ipynb # end-to-end single-seed and 5-seed experiment notebook (committed with outputs)
+│   └── 01_experiments.ipynb # end-to-end single-seed, 5-seed grid, figures and progressive quick run
 ├── tests/
 │   ├── test_config.py       # config, condition grid and seed-derivation tests
 │   ├── test_environment.py  # dependency import smoke tests
@@ -64,11 +65,12 @@ Do not add dependencies without pinning them in `requirements.txt` (runtime) or 
 │   ├── test_metrics.py      # firing rate, overlap, weight drift and summary metric tests
 │   ├── test_network.py      # builder, encoding/probing determinism, selective recall and runtime smoke tests
 │   ├── test_plasticity.py   # STDP bounds/off-equality, recovery determinism and per-epoch records
-│   └── test_plotting.py     # headless PNG output, default output paths and input validation
+│   ├── test_plotting.py     # headless PNG output, default output paths and input validation
+│   └── test_progressive.py  # stacked-lesion quick run, nesting, aggregation, export and determinism
 └── figures/                 # committed PNGs (raster_comparison, recovery_curves, weight_heatmap)
 ```
 
-`results/` is created at runtime for raw per-seed outputs and is git-ignored. `src/plasticity.py`, `src/plotting.py` and `src/experiments.py` are intentional additions to the original illustrative tree so plasticity, figures, and multi-seed aggregation/export remain modular and unit-testable.
+`results/` is created at runtime for raw per-seed outputs and is git-ignored. `src/plasticity.py`, `src/plotting.py`, `src/experiments.py` and `src/progressive.py` are intentional additions to the original illustrative tree so plasticity, figures, multi-seed aggregation/export and the optional progressive quick run remain modular and unit-testable.
 
 ## 4. Architecture and data flow
 
@@ -79,6 +81,7 @@ config.py (ExperimentConfig, config_for, derive_seed)
    -> plasticity.py  configure_stdp -> run_recovery (periodic cues, per-epoch probes)
    -> metrics.py     mean_firing_rate_hz, pattern_overlap_score, weight_drift, summarize
    -> experiments.py run_experiment_grid -> aggregate_results -> save_results (results/)
+   -> progressive.py run_progressive_degradation -> aggregate_progressive_results -> save_progressive_results (results/)
    -> plotting.py    plot_raster_comparison, plot_recovery_curves, plot_weight_heatmap (figures/)
    -> notebooks/01_experiments.ipynb orchestrates end-to-end runs and displays summaries
 ```
@@ -94,6 +97,7 @@ config.py (ExperimentConfig, config_for, derive_seed)
 - **Neurons:** LIF, current-based delta synapses, 320 excitatory + 80 inhibitory (80/20), no self-connections, sparse random connectivity from a seed-derived mask.
 - **Patterns:** `n_patterns` disjoint assemblies of `assembly_size` excitatory neurons (default 3 × 40). A cue is Poisson input to the assembly.
 - **Lesion:** applied only *after* encoding. `LesionConfig.fraction` is the share of **excitatory** neurons selected, using `derive_seed(seed, "lesion", fraction)` only, so `"neuron"` and `"synapse"` targets hit the same cells for a given seed and fraction. `"neuron"` holds selected somas silent; `"synapse"` removes/zeros their outgoing synapses.
+- **Optional progressive lesion:** nested cumulative subsets from one seeded permutation (`derive_seed(seed, "progressive_lesion")`) at cumulative fractions `0.10 -> 0.50` in `0.10` steps; each step applies the cumulative subset via `apply_progressive_lesion`, runs one 1 s recovery epoch with advancing `epoch_offset`, and probes recall/firing rate/weight drift.
 - **STDP:** pair-based, excitatory → excitatory synapses only, hard bounds `[w_min_mV, w_max_mV]`. When `stdp.enabled` is False, weights must be bit-for-bit unchanged by recovery — test exact equality.
 - **Recovery:** `protocol.recovery_epochs` epochs with periodic cues; probe after each epoch. With STDP off this is the time-matched control.
 - **Probe window:** per-pattern evoked response = per-neuron spike counts (converted to Hz) over `protocol.probe_window_ms` after cue onset. Baseline, post-lesion and post-recovery probes must use identical timing.
@@ -156,10 +160,7 @@ Completed MVP stages:
 2. End-to-end execution of `notebooks/01_experiments.ipynb` across all 5 seeds × 7 conditions, exporting raw/aggregated metrics under `results/` and committing the three PNGs in `figures/`.
 3. `README.md` with embedded figures, verified multi-seed findings, final calibrated hyperparameters/design notes, and model limitations.
 4. Clean-clone Definition-of-Done verification (`make setup`, `make check`, `make notebook`, figure hash check, PRD exclusion check, and fixed-seed determinism checks).
-
-Optional follow-up (not required for the MVP Definition of Done):
-
-- Progressive-degradation quick run.
+5. Optional progressive-degradation quick run (`src/progressive.py`, nested lesion selection in `src/lesion.py`, notebook section 8, and README results table; 3 seeds × 2 STDP modes × 5 cumulative steps, exported under `results/progressive_*`).
 
 ## 10. Out of scope for the MVP (V2 backlog)
 
