@@ -264,3 +264,22 @@ def test_synapse_lesion_removes_synapses_from_plasticity_mask() -> None:
     assert surviving.size > 0
     assert np.all(surviving >= config.stdp.w_min_mV - 1e-12)
     assert np.all(surviving <= config.stdp.w_max_mV + 1e-12)
+
+
+def test_recovery_epoch_offset_is_validated_and_deterministic() -> None:
+    config = _config(seed=6, stdp_enabled=True, recovery_epochs=1)
+
+    def _run(offset: int) -> RecoveryResult:
+        bundle = build_network(config)
+        return run_recovery(bundle, config, epoch_offset=offset)
+
+    assert _run(0).recall_scores.tolist() == _run(0).recall_scores.tolist()
+    offset_one = _run(1)
+    offset_one_repeat = _run(1)
+    np.testing.assert_array_equal(offset_one.recall_scores, offset_one_repeat.recall_scores)
+    np.testing.assert_array_equal(offset_one.firing_rates_hz, offset_one_repeat.firing_rates_hz)
+    np.testing.assert_array_equal(offset_one.weight_snapshots, offset_one_repeat.weight_snapshots)
+    assert offset_one.epochs[0].epoch == 0
+
+    with pytest.raises(ValueError, match="epoch_offset"):
+        run_recovery(build_network(config), config, epoch_offset=-1)
